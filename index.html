@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Running buddy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0d2b2a">
+<meta name="apple-mobile-web-app-title" content="Running buddy">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="library">
+  <header>
+    <h1>Where do you want to run?</h1>
+    <form id="search" role="search">
+      <input id="place" type="search" placeholder="Paris, Swiss Alps, Kyoto…" aria-label="Place" autocomplete="off" enterkeyhint="search">
+      <button class="go">Search</button>
+    </form>
+    <div class="kinds" role="group" aria-label="Type of video">
+      <button type="button" data-kind="run" aria-pressed="true">Runs</button>
+      <button type="button" data-kind="walk" aria-pressed="false">Walks</button>
+    </div>
+  </header>
+
+  <p id="note" role="status"></p>
+  <section id="more" hidden>
+    <p><a id="yt" target="_blank" rel="noopener">Look on YouTube</a>, copy the link of a video you like, and paste it here.</p>
+    <form id="paste">
+      <input id="link" type="text" inputmode="url" placeholder="YouTube link" aria-label="YouTube link" autocomplete="off">
+      <button>Run it</button>
+    </form>
+  </section>
+  <h2 id="heading">Ready to run</h2>
+  <ul id="results"></ul>
+
+  <details id="settings">
+    <summary>Settings</summary>
+    <label>Units
+      <select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select>
+    </label>
+    <label>Coach talks every
+      <select id="every"><option value="60">1 minute</option><option value="120">2 minutes</option><option value="240">4 minutes</option></select>
+    </label>
+    <form id="keyform">
+      <label for="key">YouTube search key</label>
+      <div class="row"><input id="key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…"><button>Save</button></div>
+      <p id="keynote" role="status"></p>
+    </form>
+    <div id="keyhelp">
+      <p>With a key, the search box finds videos for any place, up to 100 searches a day for free. It takes about five minutes, once:</p>
+      <ol>
+        <li>Open the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API page</a>, sign in with Google, create a project if asked, and press Enable.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, then Create credentials, then API key.</li>
+        <li>Under API restrictions, choose YouTube Data API v3 only.</li>
+        <li>Copy the key and paste it above. It is saved on this device only.</li>
+      </ol>
+    </div>
+  </details>
+</main>
+
+<main id="run" hidden>
+  <div id="stage"><div id="player"></div></div>
+  <section id="panel">
+    <div id="speedbox">
+      <button id="slower" aria-label="Slower">−</button>
+      <div><output id="speed">8.0</output><span id="unit">km/h</span></div>
+      <button id="faster" aria-label="Faster">+</button>
+    </div>
+    <dl>
+      <div><dt>Time</dt><dd id="time">0:00</dd></div>
+      <div><dt>Distance</dt><dd id="dist">0.00 km</dd></div>
+      <div><dt>Video</dt><dd id="rate">1×</dd></div>
+    </dl>
+    <p id="say" aria-live="polite"></p>
+    <div id="tools">
+      <button id="feelsSlow">Scenery too slow</button>
+      <button id="feelsFast">Scenery too fast</button>
+      <button id="coach" aria-pressed="true">Coach on</button>
+      <button id="sound" aria-pressed="true">Sound on</button>
+      <button id="end">End run</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="summary">
+  <h2>Run finished</h2>
+  <p id="sumtext"></p>
+  <button id="done">Choose another run</button>
+</dialog>
+
+<script src="runs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

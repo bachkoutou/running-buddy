@@ -1,0 +1,21 @@
+// Runs that work without a search key. `wiki` is the Wikipedia article the coach reads from.
+const RUNS = [
+  ['uooBjpXObq4', 'Tre Cime, Dolomites', 'Italy mountains alps', 'Virtual Running Adventures', 'Tre Cime di Lavaredo'],
+  ['ikSMsz4OfQw', 'Wilderness trail, Tasmania', 'Australia nature forest', 'Virtual Running Adventures', 'Tasmania'],
+  ['2zcr5h90ppA', 'Buckingham Palace, London', 'England UK city', 'Tea & Trails', 'Buckingham Palace'],
+  ['QBYhg-x6H8A', 'Paris', 'France city', 'Treadmill The World', 'Paris'],
+  ['3IAYS5cMgoE', 'Grand Balcon Nord, Chamonix', 'France Mont Blanc mountains alps', 'Virtual Running Adventures', 'Chamonix'],
+  ['bigwibccA7A', 'Champex-Lac, Swiss Alps', 'Switzerland Mont Blanc mountains', 'Virtual Running Adventures', 'Champex-Lac'],
+  ['IkyIFjO8Dmo', 'Bondi to Coogee, Sydney', 'Australia beach coast city', 'Virtual Running TV', 'Bondi Beach'],
+  ['KJNk2rAjww8', 'Central Park, New York', 'USA city nyc park', 'Outdoor Training 4K', 'Central Park'],
+  ['g1EON-GsX3k', 'Fushimi Inari, Kyoto', 'Japan city shrine', 'Ultra P-A', 'Fushimi Inari-taisha'],
+  ['QTvjvBTvav0', 'Yoyogi Park, Tokyo', 'Japan city park', 'JOG WORLD CHANNEL', 'Yoyogi Park'],
+  ['5Lk9cWEO_oE', 'Beach promenade, Barcelona', 'Spain city coast', 'Virtual Running Zone', 'Barcelona'],
+  ['Tayfnbpw7Dg', 'Historic streets, Rome', 'Italy city', 'Virtual Fitness TV', 'Rome'],
+  ['2Uy17OAP6I8', 'Lake Garda', 'Italy lake', 'Virtual Running Adventures', 'Lake Garda'],
+  ['GxNNfGhqPFg', 'Lake Hayes, New Zealand', 'nature lake mountains', 'Virtual Running Adventures', 'Lake Hayes (New Zealand)'],
+  ['VDH_TJ6MKAI', 'Seaside, Greece', 'coast beach', 'Janedair 4K Runs & Walks', 'Greece'],
+  ['arsCn0iYc28', 'Coast path, Cornwall', 'England UK beach', 'Athletophy', 'Cornwall'],
+  ['lXzl4g092C0', 'South Beach, Miami', 'USA Florida ocean city', 'Nature in Motion', 'South Beach'],
+  ['xbRvb5HkzCE', 'Gravel trail, Norway', 'nature mountains fjord', 'Virtual Run TV', 'Norway'],
+].map(([id, title, tags, channel, wiki]) => ({ id, title, tags, channel, place: wiki, kind: 'run' }));
