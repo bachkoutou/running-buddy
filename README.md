@@ -13,3 +13,4 @@ Static page, no build step. `index.html`, `style.css`, `app.js`, and the starter
 - Podcasts (`podcasts.js`): suggested episodes, plus Apple's keyless podcast search. Sound streams from each podcast's own server, in the same player as the tracks. The place in each episode, added podcasts, and the list of runs are kept in the browser's local storage.
 - Settings has Export and Import: one JSON file with runs, podcasts and settings, never the search key. Import merges.
 - End asks Finish later or Done. A run to finish later is `paused` in the saved list, shows at the top of the first screen, and resumes at the same place in the video.
+- A pasted YouTube playlist is read through YouTube's own player (`getPlaylist`, up to 200 videos, no key) and played video by video, so it goes on from run to run.

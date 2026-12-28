@@ -220,8 +220,8 @@ document.head.append(el('script', { src: 'https://www.youtube.com/iframe_api' })
 let run = null;
 
 /* ---------- listening: music or a podcast, in a second, separate player, so it never follows the pace ---------- */
-// '' is off, 'all' or a style plays our own tracks, 'yt:<id>' plays a YouTube mix, 'pod' plays the chosen podcast episode.
-let music = store.get('music', 'yt:' + MIXES[0][1][0][0]);
+// '' is off, 'all' or a style plays our own tracks, 'yt:<id>' plays a YouTube video, 'pl:<id>' a YouTube playlist, 'pod' the chosen podcast episode.
+let music = store.get('music', '');
 let tempo = store.get('tempo', 170);
 const audio = new Audio();
 let queue = [], track = null, failed = 0;
@@ -229,13 +229,28 @@ let queue = [], track = null, failed = 0;
 let myMusic = store.get('myMusic', store.get('ownMix', '') ? [{ id: store.get('ownMix', ''), title: '' }] : []);   // YouTube videos added by hand: { id, title, mins }
 const mixTitle = m => m.title || 'YouTube link';
 
+let lists = store.get('lists', []);        // YouTube playlists: { id, title, videos: [{ id, title }], at: the video to play }
+let places = store.get('places', {});      // place in long YouTube videos: { <id>: { at: seconds, when } }
+const youTube = () => /^(yt|pl):/.test(music);
+const listOf = value => value.startsWith('pl:') ? lists.find(l => l.id === value.slice(3)) : undefined;
+function mixId() {
+  const list = listOf(music);
+  return list ? list.videos[list.at].id : music.startsWith('yt:') ? music.slice(3) : '';
+}
+if (music.startsWith('pl:') && !listOf(music)) music = '';
+if (music.startsWith('yt:') && !myMusic.some(m => m.id === mixId())) myMusic = [{ id: mixId(), title: '' }, ...myMusic];     // it was one of our old suggestions
+const videoName = (list, i) => list.videos[i].title || `Video ${i + 1}`;
+
 function musicChoices() {
   const long = m => m < 100 ? `${m} min` : `${+(m / 60).toFixed(1)} h`;
+  const place = m => places[m.id] ? `Continues at ${clock(places[m.id].at)}` : m.mins ? long(m.mins) : 'YouTube';
   return [
-    ['My music', myMusic.map(m => ['yt:' + m.id, mixTitle(m), m.mins ? long(m.mins) : 'YouTube'])],
+    ['My music', [
+      ...lists.map(l => ['pl:' + l.id, l.title, `Playlist · ${l.at ? `${l.at + 1} of ${l.videos.length}` : `${l.videos.length} videos`}`]),
+      ...myMusic.map(m => ['yt:' + m.id, mixTitle(m), place(m)]),
+    ]],
     ['No music here', [['', 'Off', 'Or use your own music app']]],
-    ...MIXES.map(([label, mixes]) => [`Suggested: ${label}`, mixes.map(([id, name, mins]) => ['yt:' + id, name, long(mins)])]),
-    ['Suggested: tracks in this app', [['all', 'All tracks, shuffled', ''], ['rock', 'Rock', ''], ['electronic', 'Electronic', ''], ['upbeat', 'Upbeat', '']]],
+    ['Tracks in this app', [['all', 'All tracks, shuffled', ''], ['rock', 'Rock', ''], ['electronic', 'Electronic', ''], ['upbeat', 'Upbeat', '']]],
   ];
 }
 function musicRow(value, name, note, pick = () => setMusic(value)) {
@@ -250,22 +265,113 @@ function drawMusicChoices() {
   $('findmusic').hidden = true;
   $('musiclist').replaceChildren(...musicChoices().flatMap(([label, rows]) => group(label, rows.map(([value, name, note]) => {
     const row = musicRow(value, name, note);
+    const list = listOf(value);
+    if (list) row.onclick = () => openList(list);
     if (label !== 'My music') return row;
     const remove = el('button', { type: 'button', className: 'remove', textContent: '✕' });
     remove.setAttribute('aria-label', `Remove ${name}`);
     remove.onclick = () => {
+      if (music === value) setMusic('');
       myMusic = myMusic.filter(m => 'yt:' + m.id !== value);
+      lists = lists.filter(l => 'pl:' + l.id !== value);
       store.set('myMusic', myMusic);
+      store.set('lists', lists);
       drawMusicChoices();
     };
     return el('div', { className: 'mine' }, row, remove);
   }))));
 }
+/* A YouTube playlist: its videos in order, going on by itself from run to run.
+   YouTube's own player can read a public playlist, up to 200 videos, so this needs no key. It has to be shown while it reads. */
+async function readList(id) {
+  const box = el('div');
+  $('musiclist').replaceChildren(el('div', { className: 'reading' }, box));
+  await ytReady;
+  let player, timer;
+  try {
+    return await new Promise((done, fail) => {
+      timer = setTimeout(fail, 20000);
+      player = new YT.Player(box, {
+        width: '100%', height: '100%', playerVars: { listType: 'playlist', list: id, playsinline: 1, origin: location.origin },
+        events: {
+          onReady: () => {
+            let tries = 0;
+            (function look() {
+              const ids = player.getPlaylist?.();
+              if (ids?.length) done([...new Set(ids)]);
+              else if (++tries > 12) fail();
+              else setTimeout(look, 500);
+            })();
+          },
+          onError: () => { if (!player.getPlaylist?.()?.length) fail(); },
+        },
+      });
+    });
+  } finally { clearTimeout(timer); player?.destroy?.(); }
+}
+const listLink = text => /[?&]list=([\w-]{10,})/.exec(text)?.[1];
+async function titleOf(url) {
+  const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/' + url));
+  return r.ok ? String((await r.json()).title || '') : '';
+}
+async function addList(id, startAt) {
+  const ask = ++musicAsk, known = lists.find(l => l.id === id);
+  $('findmusic').hidden = true;
+  $('mixnote').textContent = 'Reading the playlist…';
+  let ids, title = '';
+  try { [ids, title] = await Promise.all([readList(id), titleOf('playlist?list=' + id).catch(() => '')]); } catch { ids = null; }
+  if (ask !== musicAsk) return;
+  if (!ids) { drawMusicChoices(); $('mixnote').textContent = 'YouTube did not open this playlist. It has to be Public or Unlisted, not Private.'; return; }
+  const now = known?.videos[known.at].id, names = new Map(known?.videos.map(v => [v.id, v.title]));
+  const list = { id, title: title || known?.title || 'YouTube playlist', videos: ids.map(v => ({ id: v, title: names.get(v) || '' })), at: Math.max(0, ids.indexOf(startAt || now)) };
+  lists = known ? lists.map(l => l === known ? list : l) : [list, ...lists];
+  store.set('lists', lists);
+  openList(list);
+}
+function openList(list) {
+  const ask = ++musicAsk;
+  $('mixnote').textContent = '';
+  $('mixlink').value = '';
+  $('findmusic').hidden = true;
+  const play = i => { list.at = i; store.set('lists', lists); setMusic('pl:' + list.id); };
+  const back = el('button', { type: 'button', className: 'all', textContent: '‹ All music' });
+  back.onclick = drawMusicChoices;
+  const update = el('button', { type: 'button', className: 'add', textContent: 'Update' });
+  update.setAttribute('aria-label', 'Look for new videos in this playlist');
+  update.setAttribute('aria-pressed', true);
+  update.onclick = () => addList(list.id);
+  const go = el('button', { type: 'button', className: 'main goon' });
+  go.onclick = () => { play(list.at); $('listening').close(); };
+  const rows = list.videos.map((v, i) => {
+    const row = musicRow('', videoName(list, i), places[v.id] ? `Continues at ${clock(places[v.id].at)}` : '', () => play(i));
+    row.setAttribute('aria-pressed', i === list.at);
+    return row;
+  });
+  const drawGo = () => { go.textContent = `${list.at || places[list.videos[0].id] ? 'Continue' : 'Play'}: ${videoName(list, list.at)}`; };
+  drawGo();
+  $('musiclist').replaceChildren(back,
+    el('div', { className: 'show' }, el('span', {}, el('b', { textContent: list.title }), el('small', { textContent: `${list.videos.length} videos, played in order` })), update),
+    go, ...rows);
+  $('listening').scrollTop = 0;
+  // Names arrive one by one; they are kept, so this happens once.
+  const missing = list.videos.map((v, i) => i).filter(i => !list.videos[i].title);
+  missing.sort((x, y) => Math.abs(x - list.at) - Math.abs(y - list.at));
+  const worker = async () => {
+    while (missing.length && ask === musicAsk && $('listening').open) {
+      const i = missing.shift();
+      list.videos[i].title = await titleOf('watch?v=' + list.videos[i].id).catch(() => '');
+      rows[i].querySelector('b').textContent = videoName(list, i);
+      if (i === list.at) drawGo();
+    }
+  };
+  if (missing.length) Promise.all([1, 2, 3, 4, 5].map(worker)).then(() => { store.set('lists', lists); drawMusicName(); });
+}
 // With a search key this searches YouTube here; without one, it opens YouTube to copy a link from.
 let musicAsk = 0;
 async function searchMusic(text) {
   if (!text) { drawMusicChoices(); return; }
-  const id = videoId(text);
+  const id = videoId(text), listId = listLink(text);
+  if (listId) { addList(listId, id); return; }
   if (id) { addMix({ id, title: '' }); $('listening').close(); return; }
   const ask = ++musicAsk;
   const manual = why => {
@@ -275,7 +381,7 @@ async function searchMusic(text) {
     $('musickey').hidden = !!store.get('key', '');
     $('findmusic').hidden = false;
   };
-  if (/^https?:/i.test(text)) { $('mixnote').textContent = 'That is not a YouTube video link. In YouTube, use Share, then Copy link.'; return; }
+  if (/^https?:/i.test(text)) { $('mixnote').textContent = 'That is not a YouTube video or playlist link. In YouTube, use Share, then Copy link.'; return; }
   if (!store.get('key', '')) { manual('Find it on YouTube, copy its link, and paste it above.'); return; }
   $('findmusic').hidden = true;
   $('mixnote').textContent = 'Searching…';
@@ -290,8 +396,10 @@ async function searchMusic(text) {
 }
 function musicName() {
   if (music === 'pod') return [episode.title, podNews()];
+  const list = listOf(music);
+  if (list) return [videoName(list, list.at), `${list.title} · ${list.at + 1} of ${list.videos.length}`];
   if (!music) return ['Nothing playing', 'Choose music or a podcast'];
-  for (const [label, rows] of musicChoices()) for (const [value, name] of rows) if (value === music) return [name, label.replace('Suggested: ', '')];
+  for (const [label, rows] of musicChoices()) for (const [value, name] of rows) if (value === music) return [name, label];
   return ['Music', ''];
 }
 function drawMusicName() {
@@ -310,10 +418,11 @@ function setMusic(value) {
 }
 function startMusic() {
   stopMusic();
-  const mix = music.startsWith('yt:') && music.slice(3);
+  const mix = mixId();
   $('mix').hidden = !mix;
   const pod = music === 'pod';
-  $('temporow').hidden = $('next').hidden = !music || !!mix || pod;
+  $('temporow').hidden = !music || !!mix || pod;
+  $('next').hidden = !music || pod || (!!mix && !listOf(music));
   $('podrow').hidden = $('ahead').hidden = !pod;
   $('playpause').hidden = !music;
   $('musicnote').textContent = '';
@@ -324,6 +433,7 @@ function startMusic() {
 }
 function stopMusic() {
   savePlace();
+  saveMixPlace();
   playing = null;
   audio.pause();
   track = null;
@@ -334,26 +444,57 @@ function stopMusic() {
 function startMix(id) {
   const r = run, box = el('div');
   r.mixAt = 0;
+  r.mixId = id;
+  r.mixBad = 0;
   $('mix').replaceChildren(box);
   drawTrack();
   ytReady.then(() => {
-    if (run !== r || music !== 'yt:' + id || !box.isConnected) return;
+    if (run !== r || mixId() !== id || !box.isConnected) return;
     r.mix = new YT.Player(box, {
       width: '100%', height: '100%', videoId: id,
-      playerVars: { playsinline: 1, rel: 0, origin: location.origin },
+      playerVars: { playsinline: 1, rel: 0, start: mixStart(id), origin: location.origin },
       events: {
         onStateChange: e => {
           if (run !== r) return;
           drawTrack();
-          if (e.data === PLAYING) { r.mixAt = Date.now(); if (!r.clashes) $('musicnote').textContent = ''; }
+          if (e.data === PLAYING) { r.mixAt = Date.now(); r.mixBad = 0; if (!r.clashes) $('musicnote').textContent = ''; }
           if (e.data === PAUSED && !r.asking && Date.now() - r.playedAt < 2500) clash();
-          if (e.data === ENDED) r.mix.playVideo();
+          if (e.data === ENDED) { forgetPlace(r.mixId); if (listOf(music)) nextVideo(); else r.mix.playVideo(); }
         },
         onReady: () => { if (run === r && r.wantMix) toggleMix(); },
-        onError: () => { if (run === r) $('musicnote').textContent = 'YouTube could not play this music. Choose another.'; },
+        onError: () => {
+          if (run !== r) return;
+          if (listOf(music) && ++r.mixBad < Math.min(10, listOf(music).videos.length)) { nextVideo(); return; }     // removed, or not allowed outside YouTube
+          $('musicnote').textContent = 'YouTube could not play this music. Choose another.';
+        },
       },
     });
   });
+}
+const mixStart = id => Math.max(0, Math.floor(places[id]?.at || 0) - 5);
+function forgetPlace(id) {
+  delete places[id];
+  store.set('places', places);
+}
+// Songs start again from the top; anything longer than ten minutes goes on where it stopped.
+function saveMixPlace() {
+  const m = run?.mix, of = m?.getDuration?.() || 0, at = m?.getCurrentTime?.() || 0;
+  if (of < 600 || at < 20) return;
+  if (of - at < 20) { forgetPlace(run.mixId); return; }
+  places[run.mixId] = { at: Math.floor(at), when: Date.now() };
+  const old = Object.keys(places).sort((a, b) => places[a].when - places[b].when);
+  if (old.length > 200) delete places[old[0]];
+  store.set('places', places);
+}
+// The next video of the playlist, in the same player, so the phone does not ask for another tap.
+function nextVideo() {
+  const list = listOf(music);
+  saveMixPlace();
+  list.at = (list.at + 1) % list.videos.length;
+  store.set('lists', lists);
+  run.mixId = mixId();
+  run.mix?.loadVideoById?.({ videoId: run.mixId, startSeconds: mixStart(run.mixId) });
+  drawTrack();
 }
 // The bar's button drives the YouTube player at the bottom of the panel. YouTube needs that player to stay on
 // the page at 200 pixels or more, and a phone may want the first tap to be on the player itself.
@@ -392,7 +533,7 @@ function setTempo() {
   audio.defaultPlaybackRate = audio.playbackRate = tempo / track.bpm;
 }
 function drawTrack() {
-  const on = music.startsWith('yt:') ? mixPlaying() : !audio.paused;
+  const on = youTube() ? mixPlaying() : !audio.paused;
   $('playpause').classList.toggle('paused', !on);
   $('playpause').setAttribute('aria-label', on ? 'Pause' : 'Play');
   drawMusicName();
@@ -450,7 +591,11 @@ function startPodcast() {
   audio.play().catch(() => drawTrack());
   drawTrack();
 }
-// After an episode: the next newer one of the same series not heard yet, or else an older one.
+// The next newer episode of the same series not heard yet, or else an older one.
+function nextOf(episodes, after) {
+  const i = episodes.findIndex(e => e.id === after.id);
+  return i < 0 ? undefined : [...episodes.slice(0, i).reverse(), ...episodes.slice(i + 1)].find(e => !heard[e.id]?.done);
+}
 async function goOn(after) {
   const r = run;
   const still = () => run === r && r && music === 'pod' && episode === after;
@@ -459,8 +604,7 @@ async function goOn(after) {
     $('musicnote').textContent = 'Finding the next episode…';
     try {
       const { episodes } = await readShow(after.showId);
-      const i = episodes.findIndex(e => e.id === after.id);
-      if (i >= 0) next = [...episodes.slice(0, i).reverse(), ...episodes.slice(i + 1)].find(e => !heard[e.id]?.done);
+      next = nextOf(episodes, after);
     } catch { reached = false; }
   }
   if (!still()) return;
@@ -481,7 +625,7 @@ audio.ontimeupdate = () => {
   savePlace();
   drawMusicName();
 };
-addEventListener('pagehide', () => savePlace());
+addEventListener('pagehide', () => { savePlace(); saveMixPlace(); });
 
 /* ---------- the Listen sheet ---------- */
 let podAsk = 0;
@@ -560,18 +704,29 @@ async function openShow(id, episodeId) {
   drawAdd();
   const back = el('button', { type: 'button', className: 'all', textContent: '‹ All podcasts' });
   back.onclick = () => { $('podterm').value = ''; drawPodcasts(); };
+  const playNow = (e, label, className) => {
+    const b = el('button', { type: 'button', className, textContent: label });
+    b.onclick = () => { chooseEpisode(e); $('listening').close(); };
+    return b;
+  };
+  const last = Object.values(heard).filter(h => h.episode.showId === show.id).sort((a, b) => b.when - a.when)[0];
+  const next = episode?.showId === show.id && !heard[episode.id]?.done ? episode : last && (last.done ? nextOf(episodes, last.episode) : last.episode);
+  const starters = next ? [playNow(next, `Continue: ${next.title}`, 'main goon')] : episodes.length ? [
+    playNow(episodes[0], 'Play the newest', 'main goon'),
+    ...(episodes.length > 1 ? [playNow(episodes.at(-1), episodes.length < 200 ? 'Start from the first episode' : 'Start from the oldest one here', 'goon')] : []),
+  ] : [];
   const linked = episodes.filter(e => e.id === episodeId);
   $('podlist').replaceChildren(back,
     el('div', { className: 'show' }, cover(show.art), el('span', {}, el('b', { textContent: show.name }), el('small', { textContent: show.by })), add),
     ...group('From your link', linked.map(e => episodeRow(e, true))),
-    ...group('Continue', inProgress().filter(h => h.episode.showId === show.id).slice(0, 1).map(h => episodeRow(h.episode, true))),
+    ...starters,
     ...group('Episodes', episodes.map(e => episodeRow(e, true))));
   $('listening').scrollTop = 0;
 }
 async function searchPodcasts(text) {
   if (!text) { drawPodcasts(); return; }
   const link = readLink(text);
-  if (videoId(text) && link) { addMix({ id: videoId(text), title: '' }); $('listening').close(); return; }
+  if (link && (videoId(text) || listLink(text))) { showTab('music'); searchMusic(text); return; }
   if (link?.showId) { openShow(link.showId, link.episodeId); return; }
   if (link?.episode) { podAsk++; $('podnote').textContent = ''; $('podlist').replaceChildren(...group('From your link', [episodeRow(link.episode)])); return; }
   if (link) { podAsk++; $('podnote').textContent = 'That link can’t be played here. Search the podcast’s name instead, or paste its Apple Podcasts link.'; return; }
@@ -613,28 +768,32 @@ audio.onerror = () => {
   if (++failed < 3) nextTrack(); else $('musicnote').textContent = 'The music could not load. Check your connection.';
 };
 $('playpause').onclick = () => {
-  if (music.startsWith('yt:')) { toggleMix(); return; }
+  if (youTube()) { toggleMix(); return; }
   if (!audio.paused) { audio.pause(); return; }
   if (music === 'pod' && !playing) { $('musicnote').textContent = ''; if (heard[episode.id]?.done) delete heard[episode.id]; startPodcast(); return; }
   audio.play().catch(() => {});
 };
-$('next').onclick = nextTrack;
+$('next').onclick = () => { if (listOf(music)) nextVideo(); else nextTrack(); };
 $('tempo').value = tempo;
 $('tempo').onchange = e => { tempo = +e.target.value; store.set('tempo', tempo); setTempo(); drawTrack(); };
 function addMix({ id, title, mins = 0 }) {
-  const known = myMusic.find(m => m.id === id) || MIXES.some(([, mixes]) => mixes.some(m => m[0] === id));
+  const known = myMusic.some(m => m.id === id);
   if (!known) {
     myMusic = [{ id, title, mins }, ...myMusic];
     store.set('myMusic', myMusic);
   }
   setMusic('yt:' + id);
-  if (known || title) return;
-  fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id)).then(r => r.json()).then(v => {
-    myMusic = myMusic.map(m => m.id === id && !m.title ? { ...m, title: String(v.title) } : m);
-    store.set('myMusic', myMusic);
-    drawMusicName();
-  }).catch(() => { /* it keeps the name "YouTube link" */ });
+  nameMusic();
 }
+async function nameMusic() {
+  for (const m of myMusic.filter(x => !x.title)) {
+    const title = await titleOf('watch?v=' + m.id).catch(() => '');
+    myMusic = myMusic.map(x => x.id === m.id && title ? { ...x, title } : x);
+  }
+  store.set('myMusic', myMusic);
+  drawMusicName();
+}
+nameMusic();
 $('musicsearch').onsubmit = e => { e.preventDefault(); $('mixlink').blur(); searchMusic($('mixlink').value.trim()); };
 $('mixlink').oninput = () => { if (!$('mixlink').value) drawMusicChoices(); };
 $('musickey').onclick = () => { $('listening').close(); $('settings').showModal(); };
@@ -705,7 +864,7 @@ function tick() {
     run.seconds += dt;
     run.km += run.kmh * dt / 3600;
     if (run.state === BUFFERING) run.stalled += dt;
-    if (now - run.savedAt > 10000) { run.savedAt = now; saveRun(); }
+    if (now - run.savedAt > 10000) { run.savedAt = now; saveRun(); saveMixPlace(); }
   }
   draw();
 }
@@ -835,10 +994,10 @@ $('log').onclick = () => { drawRuns(); $('history').showModal(); };
 $('history').addEventListener('close', () => { if (!run) drawList(); });
 $('closehistory').onclick = () => $('history').close();
 addEventListener('pagehide', saveRun);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); saveMixPlace(); } });
 
 /* ---------- backup ---------- */
-const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|tempo|ownMix|myMusic|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
+const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|tempo|ownMix|myMusic|lists|places|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
 function backup() {
   const data = {};
   for (const k of Object.keys(localStorage)) if (k.startsWith('rb.') && COPIED.test(k.slice(3))) data[k.slice(3)] = store.get(k.slice(3), null);
@@ -875,12 +1034,16 @@ function importBackup(text) {
     if (okEpisode(h?.episode) && Number.isFinite(h.at) && Number.isFinite(h.when) && !(heard[id]?.when >= h.when)) heard[id] = h;
   }
   myMusic = [...myMusic, ...list(data.myMusic).filter(m => /^[\w-]{11}$/.test(m?.id) && !myMusic.some(y => y.id === m.id))];
+  lists = [...lists, ...list(data.lists).filter(l => /^[\w-]{10,}$/.test(l?.id) && l.title && l.videos?.length && l.videos.every(v => /^[\w-]{11}$/.test(v?.id)) && l.videos[l.at] && !lists.some(y => y.id === l.id))];
+  for (const [id, p] of Object.entries(data.places || {})) if (Number.isFinite(p?.at) && Number.isFinite(p.when) && !(places[id]?.when >= p.when)) places[id] = p;
+  store.set('lists', lists);
+  store.set('places', places);
   store.set('myMusic', myMusic);
   store.set('runs', runs);
   store.set('shows', shows);
   store.set('heard', heard);
   for (const [k, v] of Object.entries(data)) {
-    if (!COPIED.test(k) || ['runs', 'shows', 'heard', 'myMusic'].includes(k) || store.get(k, null) !== null) continue;
+    if (!COPIED.test(k) || ['runs', 'shows', 'heard', 'myMusic', 'lists', 'places'].includes(k) || store.get(k, null) !== null) continue;
     if (k !== 'episode' || okEpisode(v)) store.set(k, v);
   }
   const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -1000,7 +1163,7 @@ function askEnd(over = false) {
   if (r.asking) return;
   if (r.seconds < 5) { leave(); return; }
   r.asking = true;
-  r.listening = music.startsWith('yt:') ? mixPlaying() : !audio.paused;
+  r.listening = youTube() ? mixPlaying() : !audio.paused;
   saveRun(!over);
   audio.pause();
   r.mix?.pauseVideo?.();
