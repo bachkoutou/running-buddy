@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -41,6 +41,7 @@
   <p id="note" role="status"></p>
 
   <div id="home">
+    <section id="unfinished" hidden></section>
     <button type="button" id="hero"></button>
     <div id="rows"></div>
   </div>
@@ -102,12 +103,10 @@
     <header><h2>Listen</h2><button class="round" id="closelisten" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
     <div class="tabs" role="tablist"><button type="button" role="tab" id="tabmusic" aria-controls="musicpane">Music</button><button type="button" role="tab" id="tabpod" aria-controls="podpane">Podcasts</button></div>
     <div id="musicpane" role="tabpanel" aria-labelledby="tabmusic">
-      <div id="musiclist"></div>
-    <form id="addmix">
-      <label for="mixlink">Your own music from YouTube</label>
-      <div class="row"><input id="mixlink" type="text" inputmode="url" autocomplete="off" placeholder="YouTube link"><button>Add</button></div>
+      <form id="musicsearch" role="search"><input id="mixlink" type="search" placeholder="Search YouTube, or paste a link" aria-label="Your own music from YouTube" autocomplete="off" enterkeyhint="search"></form>
       <p id="mixnote" role="status"></p>
-    </form>
+      <div id="findmusic" hidden><a id="ytmusic" target="_blank" rel="noopener"></a><button type="button" id="musickey">Set up search here</button></div>
+      <div id="musiclist"></div>
     </div>
     <div id="podpane" role="tabpanel" aria-labelledby="tabpod">
       <form id="podsearch" role="search"><input id="podterm" type="search" placeholder="Search podcasts, or paste a link" aria-label="Search podcasts" autocomplete="off" enterkeyhint="search"></form>
@@ -161,17 +160,19 @@
   </div>
 </dialog>
 
-<dialog id="summary">
+<dialog id="summary" aria-labelledby="sumtitle">
   <div class="sheet">
-    <h2>Run finished</h2>
+    <h2 id="sumtitle"></h2>
     <p id="sumtext"></p>
-    <button class="main" id="done">Choose another run</button>
+    <button class="main" id="later">Finish later</button>
+    <button id="done">Done</button>
+    <button id="keepon">Keep running</button>
   </div>
 </dialog>
 
-<script src="runs.js?v=9"></script>
-<script src="music.js?v=9"></script>
-<script src="podcasts.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="runs.js?v=10"></script>
+<script src="music.js?v=10"></script>
+<script src="podcasts.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

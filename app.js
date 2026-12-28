@@ -52,29 +52,32 @@ function card(v) {
 
 function show(list, heading, local = true) { shown = { list, heading, local }; drawList(); }
 function drawHome() {
-  const last = RUNS.find(v => v.id === store.get('last', ''));
+  drawUnfinished();
+  const waiting = id => runs.some(x => x.paused && x.video.id === id);      // already offered above
+  const last = RUNS.find(v => v.id === store.get('last', '') && !waiting(v.id));
   const now = new Date(), day = Math.floor((now - now.getTimezoneOffset() * 6e4) / 864e5);
-  const v = last || RUNS.find(x => x.id === FEATURED[day % FEATURED.length]);
+  const picks = FEATURED.filter(id => !waiting(id)), today = (picks.length ? picks : FEATURED);
+  const v = last || RUNS.find(x => x.id === today[day % today.length]);
   $('hero').replaceChildren(picture(v, true), el('span', { className: 'words' },
     el('small', { textContent: last ? 'Run it again' : 'Today’s run' }), el('b', { textContent: v.title }), el('small', { textContent: about(v) })),
     el('span', { className: 'start', textContent: 'Start' }));
   $('hero').onclick = () => startRun(v);
 
-  const runs = RUNS.filter(x => x.kind === 'run' && x !== v);
-  runs.sort((a, b) => FEATURED.includes(b.id) - FEATURED.includes(a.id));
+  const list = RUNS.filter(x => x.kind === 'run' && x !== v);
+  list.sort((a, b) => FEATURED.includes(b.id) - FEATURED.includes(a.id));
   const five = units === 'mi' ? 3 * KM_PER_MI : 5;
-  const row = (title, list, open) => {
+  const row = (title, items, open) => {
     const all = el('button', { type: 'button', className: 'all', textContent: 'See all' });
     all.onclick = () => { open(); syncFilters(); drawList(); scrollTo(0, 0); };
-    return el('section', {}, el('h2', { textContent: title }), all, el('ul', { className: 'row' }, ...list.slice(0, 12).map(card)));
+    return el('section', {}, el('h2', { textContent: title }), all, el('ul', { className: 'row' }, ...items.slice(0, 12).map(card)));
   };
   $('rows').replaceChildren(
-    row('Mountains', runs.filter(x => x.type === 'mountains'), () => { type = 'mountains'; }),
-    row(`About ${dist(five)}`, runs.filter(x => Math.abs(lengthKm(x) - five) < 0.7), () => { goal = units === 'mi' ? '3d' : '5d'; }),
-    row('By the sea', runs.filter(x => x.type === 'coast'), () => { type = 'coast'; }),
-    row('City streets', runs.filter(x => x.type === 'city'), () => { type = 'city'; }),
-    row('Forests and lakes', runs.filter(x => x.type === 'nature'), () => { type = 'nature'; }),
-    row('Long runs', runs.filter(x => lengthKm(x) >= 13), () => { goal = units === 'mi' ? '9d' : '15d'; }),
+    row('Mountains', list.filter(x => x.type === 'mountains'), () => { type = 'mountains'; }),
+    row(`About ${dist(five)}`, list.filter(x => Math.abs(lengthKm(x) - five) < 0.7), () => { goal = units === 'mi' ? '3d' : '5d'; }),
+    row('By the sea', list.filter(x => x.type === 'coast'), () => { type = 'coast'; }),
+    row('City streets', list.filter(x => x.type === 'city'), () => { type = 'city'; }),
+    row('Forests and lakes', list.filter(x => x.type === 'nature'), () => { type = 'nature'; }),
+    row('Long runs', list.filter(x => lengthKm(x) >= 13), () => { goal = units === 'mi' ? '9d' : '15d'; }),
     row('Walks', RUNS.filter(x => x.kind === 'walk'), () => { kind = 'walk'; }),
   );
 }
@@ -116,23 +119,24 @@ async function yt(path, params) {
   throw Error(body.error?.message ? decode(body.error.message) : 'YouTube search did not answer. Try again.');
 }
 
-async function searchYouTube(place, k) {
-  const cacheKey = `s2.${k}.${plain(place)}`;
+async function findVideos(cacheKey, params) {
   const hit = store.get(cacheKey);
   if (hit && Date.now() - hit.at < 7 * 864e5) return hit.list;
-  const found = await yt('search', {
-    part: 'snippet', type: 'video', videoEmbeddable: 'true', videoDuration: 'long', maxResults: 24,
-    q: k === 'walk' ? `${place} virtual walk 4k walking tour` : `${place} virtual run treadmill running POV`,
-  });
+  const found = await yt('search', { part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: 24, ...params });
   const ids = found.items.map(i => i.id.videoId);
   const info = ids.length ? await yt('videos', { part: 'contentDetails', id: ids.join() }) : { items: [] };
   const mins = Object.fromEntries(info.items.map(i => [i.id, minutes(i.contentDetails.duration)]));
   const list = found.items.map(i => ({
-    id: i.id.videoId, title: decode(i.snippet.title), channel: decode(i.snippet.channelTitle),
-    mins: mins[i.id.videoId] || 0, km: 0, place, kind: k,
+    id: i.id.videoId, title: decode(i.snippet.title), channel: decode(i.snippet.channelTitle), mins: mins[i.id.videoId] || 0,
   }));
   store.set(cacheKey, { at: Date.now(), list });
   return list;
+}
+async function searchYouTube(place, k) {
+  const list = await findVideos(`s2.${k}.${plain(place)}`, {
+    videoDuration: 'long', q: k === 'walk' ? `${place} virtual walk 4k walking tour` : `${place} virtual run treadmill running POV`,
+  });
+  return list.map(v => ({ ...v, km: 0, place, kind: k }));
 }
 
 async function search() {
@@ -222,29 +226,72 @@ let tempo = store.get('tempo', 170);
 const audio = new Audio();
 let queue = [], track = null, failed = 0;
 
+let myMusic = store.get('myMusic', store.get('ownMix', '') ? [{ id: store.get('ownMix', ''), title: '' }] : []);   // YouTube videos added by hand: { id, title, mins }
+const mixTitle = m => m.title || 'YouTube link';
+
 function musicChoices() {
-  const own = store.get('ownMix', '');
   const long = m => m < 100 ? `${m} min` : `${+(m / 60).toFixed(1)} h`;
   return [
-    ['', [['', 'Off', 'Or use your own music app']]],
-    ...(own ? [['Your link', [['yt:' + own, 'The YouTube link you added', '']]]] : []),
-    ...MIXES.map(([label, mixes]) => [label, mixes.map(([id, name, mins]) => ['yt:' + id, name, long(mins)])]),
-    ['Tracks in this app', [['all', 'All tracks, shuffled', ''], ['rock', 'Rock', ''], ['electronic', 'Electronic', ''], ['upbeat', 'Upbeat', '']]],
+    ['My music', myMusic.map(m => ['yt:' + m.id, mixTitle(m), m.mins ? long(m.mins) : 'YouTube'])],
+    ['No music here', [['', 'Off', 'Or use your own music app']]],
+    ...MIXES.map(([label, mixes]) => [`Suggested: ${label}`, mixes.map(([id, name, mins]) => ['yt:' + id, name, long(mins)])]),
+    ['Suggested: tracks in this app', [['all', 'All tracks, shuffled', ''], ['rock', 'Rock', ''], ['electronic', 'Electronic', ''], ['upbeat', 'Upbeat', '']]],
   ];
 }
+function musicRow(value, name, note, pick = () => setMusic(value)) {
+  const b = el('button', { type: 'button', className: 'pick' }, el('span', {}, el('b', { textContent: name }), el('small', { textContent: note })));
+  b.setAttribute('aria-pressed', music === value);
+  b.onclick = () => { pick(); $('listening').close(); };
+  return b;
+}
 function drawMusicChoices() {
-  const row = ([value, name, note]) => {
-    const b = el('button', { type: 'button', className: 'pick' }, el('span', {}, el('b', { textContent: name }), el('small', { textContent: note })));
-    b.setAttribute('aria-pressed', music === value);
-    b.onclick = () => { setMusic(value); $('listening').close(); };
-    return b;
+  musicAsk++;
+  $('mixnote').textContent = '';
+  $('findmusic').hidden = true;
+  $('musiclist').replaceChildren(...musicChoices().flatMap(([label, rows]) => group(label, rows.map(([value, name, note]) => {
+    const row = musicRow(value, name, note);
+    if (label !== 'My music') return row;
+    const remove = el('button', { type: 'button', className: 'remove', textContent: '✕' });
+    remove.setAttribute('aria-label', `Remove ${name}`);
+    remove.onclick = () => {
+      myMusic = myMusic.filter(m => 'yt:' + m.id !== value);
+      store.set('myMusic', myMusic);
+      drawMusicChoices();
+    };
+    return el('div', { className: 'mine' }, row, remove);
+  }))));
+}
+// With a search key this searches YouTube here; without one, it opens YouTube to copy a link from.
+let musicAsk = 0;
+async function searchMusic(text) {
+  if (!text) { drawMusicChoices(); return; }
+  const id = videoId(text);
+  if (id) { addMix({ id, title: '' }); $('listening').close(); return; }
+  const ask = ++musicAsk;
+  const manual = why => {
+    $('mixnote').textContent = why;
+    $('ytmusic').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(text);
+    $('ytmusic').textContent = `Find “${text}” on YouTube`;
+    $('musickey').hidden = !!store.get('key', '');
+    $('findmusic').hidden = false;
   };
-  $('musiclist').replaceChildren(...musicChoices().flatMap(([label, rows]) => [...(label ? [el('h3', { textContent: label })] : []), ...rows.map(row)]));
+  if (/^https?:/i.test(text)) { $('mixnote').textContent = 'That is not a YouTube video link. In YouTube, use Share, then Copy link.'; return; }
+  if (!store.get('key', '')) { manual('Find it on YouTube, copy its link, and paste it above.'); return; }
+  $('findmusic').hidden = true;
+  $('mixnote').textContent = 'Searching…';
+  try {
+    const list = await findVideos(`s2.music.${plain(text)}`, { q: text });
+    if (ask !== musicAsk) return;
+    $('mixnote').textContent = list.length ? '' : `Nothing found for “${text}”.`;
+    $('musiclist').replaceChildren(...group('On YouTube', list.map(v => musicRow('yt:' + v.id, v.title, [v.channel, v.mins && `${v.mins} min`].filter(Boolean).join(' · '), () => addMix(v)))));
+  } catch (e) {
+    if (ask === musicAsk) manual(e instanceof TypeError ? 'No connection to YouTube search.' : e.message);
+  }
 }
 function musicName() {
   if (music === 'pod') return [episode.title, podNews()];
   if (!music) return ['Nothing playing', 'Choose music or a podcast'];
-  for (const [label, rows] of musicChoices()) for (const [value, name] of rows) if (value === music) return [name, label];
+  for (const [label, rows] of musicChoices()) for (const [value, name] of rows) if (value === music) return [name, label.replace('Suggested: ', '')];
   return ['Music', ''];
 }
 function drawMusicName() {
@@ -299,7 +346,7 @@ function startMix(id) {
           if (run !== r) return;
           drawTrack();
           if (e.data === PLAYING) { r.mixAt = Date.now(); if (!r.clashes) $('musicnote').textContent = ''; }
-          if (e.data === PAUSED && Date.now() - r.playedAt < 2500) clash();
+          if (e.data === PAUSED && !r.asking && Date.now() - r.playedAt < 2500) clash();
           if (e.data === ENDED) r.mix.playVideo();
         },
         onReady: () => { if (run === r && r.wantMix) toggleMix(); },
@@ -439,6 +486,7 @@ addEventListener('pagehide', () => savePlace());
 /* ---------- the Listen sheet ---------- */
 let podAsk = 0;
 function openListen() {
+  $('mixlink').value = '';
   drawMusicChoices();
   $('podterm').value = '';
   showTab(music === 'pod' ? 'pod' : store.get('tab', 'music'));
@@ -523,7 +571,7 @@ async function openShow(id, episodeId) {
 async function searchPodcasts(text) {
   if (!text) { drawPodcasts(); return; }
   const link = readLink(text);
-  if (videoId(text) && link) { addMix(videoId(text)); $('listening').close(); return; }
+  if (videoId(text) && link) { addMix({ id: videoId(text), title: '' }); $('listening').close(); return; }
   if (link?.showId) { openShow(link.showId, link.episodeId); return; }
   if (link?.episode) { podAsk++; $('podnote').textContent = ''; $('podlist').replaceChildren(...group('From your link', [episodeRow(link.episode)])); return; }
   if (link) { podAsk++; $('podnote').textContent = 'That link can’t be played here. Search the podcast’s name instead, or paste its Apple Podcasts link.'; return; }
@@ -573,28 +621,34 @@ $('playpause').onclick = () => {
 $('next').onclick = nextTrack;
 $('tempo').value = tempo;
 $('tempo').onchange = e => { tempo = +e.target.value; store.set('tempo', tempo); setTempo(); drawTrack(); };
-function addMix(id) {
-  store.set('ownMix', id);
+function addMix({ id, title, mins = 0 }) {
+  const known = myMusic.find(m => m.id === id) || MIXES.some(([, mixes]) => mixes.some(m => m[0] === id));
+  if (!known) {
+    myMusic = [{ id, title, mins }, ...myMusic];
+    store.set('myMusic', myMusic);
+  }
   setMusic('yt:' + id);
+  if (known || title) return;
+  fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id)).then(r => r.json()).then(v => {
+    myMusic = myMusic.map(m => m.id === id && !m.title ? { ...m, title: String(v.title) } : m);
+    store.set('myMusic', myMusic);
+    drawMusicName();
+  }).catch(() => { /* it keeps the name "YouTube link" */ });
 }
-$('addmix').onsubmit = e => {
-  e.preventDefault();
-  const id = videoId($('mixlink').value);
-  $('mixnote').textContent = id ? '' : 'That is not a YouTube video link.';
-  if (!id) return;
-  $('mixlink').value = '';
-  addMix(id);
-  $('listening').close();
-};
+$('musicsearch').onsubmit = e => { e.preventDefault(); $('mixlink').blur(); searchMusic($('mixlink').value.trim()); };
+$('mixlink').oninput = () => { if (!$('mixlink').value) drawMusicChoices(); };
+$('musickey').onclick = () => { $('listening').close(); $('settings').showModal(); };
 drawMusicName();
 const round = (n, step) => Math.round(n / step) * step;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 
-function startRun(video) {
+// `from` is a saved run to go on with: same totals, same place in the video.
+function startRun(video, from) {
   const r = run = {
-    video, at: Date.now(), savedAt: 0, kmh: store.get('kmh', 8), seconds: 0, km: 0, last: 0, state: -1, started: false,
-    filmed: filmedAt(video), goal: readGoal(),
+    video, at: from?.at || Date.now(), savedAt: 0, kmh: store.get('kmh', 8), seconds: from?.seconds || 0, km: from?.km || 0,
+    pos: from?.pos || 0, of: from?.of || 0, asking: false, last: 0, state: -1, started: false,
+    filmed: filmedAt(video), goal: from ? from.goal : readGoal(),
     player: null, stepsOnly: false, timer: 0, lock: null, asked: 0, sent: 0, sentAt: 0, stalls: 0, stalled: 0,
     mix: null, mixAt: 0, wantMix: false, playedAt: 0, clashes: 0,
   };
@@ -613,7 +667,7 @@ function startRun(video) {
     if (run !== r) return;
     r.player = new YT.Player('player', {
       width: '100%', height: '100%', videoId: video.id,
-      playerVars: { playsinline: 1, rel: 0, autoplay: 1, mute: soundOn ? 0 : 1, origin: location.origin },
+      playerVars: { playsinline: 1, rel: 0, autoplay: 1, start: Math.max(0, Math.floor(r.pos) - 3), mute: soundOn ? 0 : 1, origin: location.origin },
       events: {
         onReady: () => { if (run === r) { applySound(); applyRate(); } },
         onStateChange: e => { if (run === r) onState(e.data); },
@@ -628,13 +682,13 @@ function startRun(video) {
 function onState(state) {
   if (state === BUFFERING && run.started && run.state === PLAYING) run.stalls++;
   run.state = state;
-  if (state === PAUSED && Date.now() - run.mixAt < 2500 && clash()) run.player.playVideo();
+  if (state === PAUSED && !run.asking && Date.now() - run.mixAt < 2500 && clash()) run.player.playVideo();
   if (state === PLAYING) {
     run.playedAt = Date.now();
     run.started = true;
     applyRate();
   }
-  if (state === ENDED) endRun();
+  if (state === ENDED) askEnd(true);
 }
 
 function onPlayerError(code) {
@@ -674,15 +728,53 @@ function draw() {
 }
 
 /* ---------- my runs ---------- */
-let runs = store.get('runs', []);      // newest first: { at, seconds, km, video, heard }
-// Saved while running too, so a closed app or an empty battery does not lose the run.
-function saveRun() {
+let runs = store.get('runs', []);
+// Newest first: { at: when it started, day: when it was last run, seconds, km, pos and of: place in the video and its length, goal, paused, video }.
+// A run marked "Finish later" is `paused`; those are offered again on the first screen.
+function saveRun(paused = true) {     // until Done is pressed, so a closed app or an empty battery does not lose the run
   const r = run;
   if (!r || r.seconds < 5) return;
-  const { id, title, channel, kind, mins, km, frame, place } = r.video;
-  const entry = { at: r.at, seconds: Math.round(r.seconds), km: +r.km.toFixed(3), video: { id, title, channel, kind, mins, km, frame, place } };
+  if (r.started) {
+    r.pos = r.player?.getCurrentTime?.() || r.pos;
+    r.of = r.player?.getDuration?.() || r.of;
+  }
+  const { id, channel, kind, mins, km, frame, place } = r.video;
+  const title = r.video.title || r.player?.getVideoData?.().title || 'YouTube video';
+  const entry = {
+    at: r.at, day: Date.now(), seconds: Math.round(r.seconds), km: +r.km.toFixed(3), pos: Math.floor(r.pos), of: Math.floor(r.of),
+    goal: r.goal, paused, video: { id, title, channel, kind, mins, km, frame, place },
+  };
   runs = [entry, ...runs.filter(x => x.at !== r.at)];
   store.set('runs', runs);
+}
+const ranOn = x => x.day || x.at;
+const videoLeft = x => x.pos && x.of ? x.of - x.pos : 0;      // seconds
+const videoOf = x => RUNS.find(v => v.id === x.video.id) || x.video;
+const ran = x => `${toUser(x.km).toFixed(2)} ${units === 'mi' ? 'mi' : 'km'} · ${clock(x.seconds)}`;
+function setPaused(x, paused) {
+  x.paused = paused;
+  store.set('runs', runs);
+}
+function drawUnfinished() {
+  const list = runs.filter(x => x.paused);
+  $('unfinished').hidden = !list.length;
+  $('unfinished').replaceChildren(el('h2', { textContent: 'Finish your run' }), el('ul', {}, ...list.slice(0, 3).map(x => {
+    const far = el('i');
+    far.style.width = `${x.of ? clamp(x.pos / x.of * 100, 2, 100) : 0}%`;
+    const left = videoLeft(x);
+    const go = el('button', { type: 'button', className: 'pick' }, el('span', { className: 'cover wide' }, picture(x.video), far), el('span', {},
+      el('b', { textContent: x.video.title }), el('small', { textContent: left ? `${minutesOf(left)} left` : ran(x) })), el('span', { className: 'start', textContent: 'Resume' }));
+    go.onclick = () => startRun(videoOf(x), x);
+    const done = el('button', { type: 'button', className: 'remove', textContent: 'Done' });
+    done.setAttribute('aria-label', `Mark ${x.video.title} as done`);
+    done.onclick = () => { setPaused(x, false); drawHome(); };
+    return el('li', {}, go, done);
+  })));
+  if (list.length > 3) {
+    const all = el('button', { type: 'button', className: 'all', textContent: `See all ${list.length}` });
+    all.onclick = $('log').onclick;
+    $('unfinished').append(all);
+  }
 }
 function drawRuns() {
   const sum = list => [`${toUser(list.reduce((n, x) => n + x.km, 0)).toFixed(1)} ${units === 'mi' ? 'mi' : 'km'}`, `${list.length} ${list.length === 1 ? 'run' : 'runs'}`];
@@ -690,16 +782,16 @@ function drawRuns() {
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7);
   const month = new Date(now.getFullYear(), now.getMonth(), 1);
   const total = (label, since) => {
-    const [far, many] = sum(runs.filter(x => x.at >= since));
+    const [far, many] = sum(runs.filter(x => ranOn(x) >= since));
     return el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: far }), el('dd', { className: 'many', textContent: many }));
   };
   $('totals').replaceChildren(total('This week', +monday), total('This month', +month), total('All', 0));
   $('runlist').replaceChildren(...runs.map(x => {
-    const day = new Date(x.at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    const day = new Date(ranOn(x)).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
     const again = el('button', { type: 'button', className: 'pick' }, el('span', { className: 'cover wide' }, picture(x.video)), el('span', {},
-      el('b', { textContent: x.video.title }), el('small', { textContent: `${day} · ${toUser(x.km).toFixed(2)} ${units === 'mi' ? 'mi' : 'km'} · ${clock(x.seconds)}` })));
-    again.setAttribute('aria-label', `Run ${x.video.title} again`);
-    again.onclick = () => { $('history').close(); startRun(RUNS.find(v => v.id === x.video.id) || x.video); };
+      el('b', { textContent: x.video.title }), el('small', { textContent: `${day} · ${ran(x)}` })));
+    again.setAttribute('aria-label', `${x.paused ? 'Resume' : 'Run again:'} ${x.video.title}`);
+    again.onclick = () => { $('history').close(); startRun(videoOf(x), x.paused ? x : undefined); };
     const remove = el('button', { type: 'button', className: 'remove', textContent: '✕' });
     remove.setAttribute('aria-label', `Remove ${x.video.title}, ${day}`);
     remove.onclick = () => {
@@ -708,17 +800,25 @@ function drawRuns() {
       store.set('runs', runs);
       drawRuns();
     };
-    return el('li', {}, again, remove);
+    const row = el('li', {}, again, remove);
+    if (x.paused || videoLeft(x) > 60) {
+      const state = el('span', { textContent: x.paused ? 'To finish later' : 'Done' });
+      const change = el('button', { type: 'button', textContent: x.paused ? 'Mark as done' : 'Finish later' });
+      change.onclick = () => { setPaused(x, !x.paused); drawRuns(); };
+      row.append(el('div', { className: 'state' }, state, change));
+    }
+    return row;
   }));
   if (!runs.length) $('runlist').append(el('li', { className: 'none', textContent: 'Your runs will be listed here after you finish one.' }));
 }
 $('log').onclick = () => { drawRuns(); $('history').showModal(); };
+$('history').addEventListener('close', () => { if (!run) drawList(); });
 $('closehistory').onclick = () => $('history').close();
 addEventListener('pagehide', saveRun);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); } });
 
 /* ---------- backup ---------- */
-const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|tempo|ownMix|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
+const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|tempo|ownMix|myMusic|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
 function backup() {
   const data = {};
   for (const k of Object.keys(localStorage)) if (k.startsWith('rb.') && COPIED.test(k.slice(3))) data[k.slice(3)] = store.get(k.slice(3), null);
@@ -747,18 +847,20 @@ function importBackup(text) {
   if (app !== 'running-buddy' || !data || typeof data !== 'object') throw new Error('not a backup');
   const list = x => Array.isArray(x) ? x : [];
   const okEpisode = e => typeof e?.id === 'string' && typeof e.title === 'string' && /^https:/.test(e.url);
-  const newRuns = list(data.runs).filter(x => [x?.at, x?.seconds, x?.km].every(Number.isFinite) && /^[\w-]{11}$/.test(x.video?.id) && !runs.some(y => y.at === x.at));
+  const newRuns = list(data.runs).filter(x => [x?.at, x?.seconds, x?.km].every(Number.isFinite) && /^[\w-]{11}$/.test(x.video?.id) && !runs.some(y => y.at === x.at && ranOn(y) >= ranOn(x)));
   const newShows = list(data.shows).filter(s => /^\d+$/.test(s?.id) && s.name && !shows.some(y => y.id === s.id));
-  runs = [...runs, ...newRuns].sort((a, b) => b.at - a.at);
+  runs = [...runs.filter(y => !newRuns.some(x => x.at === y.at)), ...newRuns].sort((a, b) => ranOn(b) - ranOn(a));
   shows = [...shows, ...newShows];
   for (const [id, h] of Object.entries(data.heard || {})) {
     if (okEpisode(h?.episode) && Number.isFinite(h.at) && Number.isFinite(h.when) && !(heard[id]?.when >= h.when)) heard[id] = h;
   }
+  myMusic = [...myMusic, ...list(data.myMusic).filter(m => /^[\w-]{11}$/.test(m?.id) && !myMusic.some(y => y.id === m.id))];
+  store.set('myMusic', myMusic);
   store.set('runs', runs);
   store.set('shows', shows);
   store.set('heard', heard);
   for (const [k, v] of Object.entries(data)) {
-    if (!COPIED.test(k) || ['runs', 'shows', 'heard'].includes(k) || store.get(k, null) !== null) continue;
+    if (!COPIED.test(k) || ['runs', 'shows', 'heard', 'myMusic'].includes(k) || store.get(k, null) !== null) continue;
     if (k !== 'episode' || okEpisode(v)) store.set(k, v);
   }
   const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -848,8 +950,11 @@ function drawFit() {
 $('fit').onclick = () => { whole = !whole; store.set('whole', whole); drawFit(); };
 drawFit();
 $('sound').onclick = () => { soundOn = !soundOn; store.set('videoSound', soundOn); drawToggles(); applySound(); };
-$('end').onclick = endRun;
-$('done').onclick = () => $('summary').close();
+$('end').onclick = () => askEnd();
+$('later').onclick = () => endRun(true);
+$('done').onclick = () => endRun(false);
+$('keepon').onclick = keepRunning;
+$('summary').oncancel = e => { e.preventDefault(); if ($('keepon').hidden) endRun(false); else keepRunning(); };
 document.addEventListener('keydown', e => {
   if (!run || e.metaKey || e.ctrlKey || document.querySelector('dialog[open]')) return;
   if (e.key === 'ArrowUp') { e.preventDefault(); setSpeed(1); }
@@ -869,15 +974,39 @@ function leave() {
   $('library').hidden = false;
   drawList();
 }
-function endRun() {
-  saveRun();
-  const { seconds, km, video, stalls, stalled } = run;
-  leave();
-  if (seconds < 5) return;
-  const where = video.place ? ` in ${video.place}` : '';
-  $('sumtext').textContent = `${toUser(km).toFixed(2)} ${units === 'mi' ? 'miles' : 'km'} in ${clock(seconds)}${where}. Saved in My runs.`
+// End stops everything and asks: finish it later, or done? At the end of the video there is nothing left to finish.
+function askEnd(over = false) {
+  const r = run;
+  if (r.asking) return;
+  if (r.seconds < 5) { leave(); return; }
+  r.asking = true;
+  r.listening = music.startsWith('yt:') ? mixPlaying() : !audio.paused;
+  saveRun(!over);
+  audio.pause();
+  r.mix?.pauseVideo?.();
+  r.player?.pauseVideo?.();
+  $('sumtitle').textContent = over ? 'Run finished' : 'Stop here?';
+  $('later').hidden = $('keepon').hidden = over;
+  $('done').classList.toggle('main', over);
+  const { seconds, km, stalls, stalled } = r;
+  $('sumtext').textContent = `${toUser(km).toFixed(2)} ${units === 'mi' ? 'miles' : 'km'} in ${clock(seconds)}.${over ? '' : ' Finish later keeps this run at the top of the first screen.'}`
     + (stalls ? ` The video stopped to load ${stalls === 1 ? 'once' : `${stalls} times`}, ${Math.round(stalled)} seconds in all.` : '');
+  if ($('listening').open) $('listening').close();
   $('summary').showModal();
+}
+function keepRunning() {
+  const r = run;
+  $('summary').close();
+  r.asking = false;
+  r.last = Date.now();
+  r.player?.playVideo?.();
+  if (r.listening) { if (r.mix) r.mix.playVideo?.(); else audio.play().catch(() => {}); }
+}
+function endRun(paused) {
+  saveRun(paused);
+  $('summary').close();
+  leave();
+  scrollTo(0, 0);
 }
 
 show(RUNS, '');
