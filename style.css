@@ -86,6 +86,9 @@ dialog::backdrop{background:#050a09b8}
 .sheet .row input{flex:1}
 .sheet .row button{background:var(--ink);color:var(--ground)}
 .sheet form p{margin-top:6px;color:var(--soft)}
+#backup b{font-weight:600}
+#backup .row button{flex:1}
+#backup p{margin-top:8px;color:var(--soft)}
 .sheet form p:empty{display:none}
 summary{font-weight:600;cursor:pointer;min-height:44px;padding:10px 0}
 #install p{color:var(--soft)}

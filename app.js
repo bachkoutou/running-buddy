@@ -717,6 +717,67 @@ $('closehistory').onclick = () => $('history').close();
 addEventListener('pagehide', saveRun);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); } });
 
+/* ---------- backup ---------- */
+const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|tempo|ownMix|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
+function backup() {
+  const data = {};
+  for (const k of Object.keys(localStorage)) if (k.startsWith('rb.') && COPIED.test(k.slice(3))) data[k.slice(3)] = store.get(k.slice(3), null);
+  return JSON.stringify({ app: 'running-buddy', version: 1, saved: new Date().toISOString(), data });
+}
+async function exportBackup() {
+  const d = new Date(), two = n => String(n).padStart(2, '0');
+  const name = `running-buddy-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.json`;
+  const file = new File([backup()], name, { type: 'application/json' });
+  // On a phone, the Share sheet offers Save to Files; a plain download does not always work from the Home Screen.
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      $('backupnote').textContent = 'Exported.';
+      return;
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const link = el('a', { href: URL.createObjectURL(file), download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  $('backupnote').textContent = `Saved as ${name}.`;
+}
+// Adds to what is here and never replaces it: the same run is not added twice, and the latest place in an episode wins.
+function importBackup(text) {
+  const { app, data } = JSON.parse(text);
+  if (app !== 'running-buddy' || !data || typeof data !== 'object') throw new Error('not a backup');
+  const list = x => Array.isArray(x) ? x : [];
+  const okEpisode = e => typeof e?.id === 'string' && typeof e.title === 'string' && /^https:/.test(e.url);
+  const newRuns = list(data.runs).filter(x => [x?.at, x?.seconds, x?.km].every(Number.isFinite) && /^[\w-]{11}$/.test(x.video?.id) && !runs.some(y => y.at === x.at));
+  const newShows = list(data.shows).filter(s => /^\d+$/.test(s?.id) && s.name && !shows.some(y => y.id === s.id));
+  runs = [...runs, ...newRuns].sort((a, b) => b.at - a.at);
+  shows = [...shows, ...newShows];
+  for (const [id, h] of Object.entries(data.heard || {})) {
+    if (okEpisode(h?.episode) && Number.isFinite(h.at) && Number.isFinite(h.when) && !(heard[id]?.when >= h.when)) heard[id] = h;
+  }
+  store.set('runs', runs);
+  store.set('shows', shows);
+  store.set('heard', heard);
+  for (const [k, v] of Object.entries(data)) {
+    if (!COPIED.test(k) || ['runs', 'shows', 'heard'].includes(k) || store.get(k, null) !== null) continue;
+    if (k !== 'episode' || okEpisode(v)) store.set(k, v);
+  }
+  const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  return `Added ${count(newRuns.length, 'run')} and ${count(newShows.length, 'podcast')}.`;
+}
+let imported = false;
+$('export').onclick = exportBackup;
+$('import').onclick = () => $('importfile').click();
+$('importfile').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    $('backupnote').textContent = importBackup(await file.text());
+    imported = true;
+  } catch { $('backupnote').textContent = 'That file is not a Running buddy backup.'; }
+  e.target.value = '';
+};
+$('settings').addEventListener('close', () => { if (imported) location.reload(); });     // so the imported settings apply
+
 function setSpeed(dir) {
   const step = units === 'mi' ? 0.5 * KM_PER_MI : 0.5;
   run.kmh = clamp((Math.round(run.kmh / step) + dir) * step, step * 2, 25);

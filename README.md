@@ -11,3 +11,4 @@ Static page, no build step. `index.html`, `style.css`, `app.js`, and the starter
 - Music plays in its own player (`music.js`), so it stays at normal speed. The tracks in `music/` are by Kevin MacLeod (incompetech.com), CC BY 4.0, trimmed and evened out in volume.
 - It can be added to a phone's Home Screen (`manifest.webmanifest`, `icons/`). Opened from there, it checks for a new `?v=` and reloads itself when no run is going.
 - Podcasts (`podcasts.js`): suggested episodes, plus Apple's keyless podcast search. Sound streams from each podcast's own server, in the same player as the tracks. The place in each episode, added podcasts, and the list of runs are kept in the browser's local storage.
+- Settings has Export and Import: one JSON file with runs, podcasts and settings, never the search key. Import merges.
