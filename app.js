@@ -36,7 +36,7 @@ const about = v => v.mins ? `${v.mins} min · ${v.km ? '' : 'about '}${dist(leng
 // A still from the video itself, because covers are full of text. Search results have no chosen frame, so they keep the cover.
 function picture(v, big) {
   const url = name => `https://i.ytimg.com/vi/${v.id}/${name}.jpg`;
-  const names = v.frame ? [...(big ? ['maxres' + v.frame] : []), 'hq' + v.frame, 'mqdefault'] : ['mqdefault'];
+  const names = v.frame ? [...(big ? ['maxres' + v.frame] : []), 'hq' + v.frame, 'mqdefault'] : [...(big ? ['maxresdefault'] : []), 'mqdefault'];
   const img = el('img', { alt: '', loading: big ? 'eager' : 'lazy' });
   const next = () => { if (names.length) img.src = url(names.shift()); };
   img.onerror = next;
@@ -771,23 +771,18 @@ if (older.length) {
 function drawUnfinished() {
   const list = runs.filter(x => x.paused);
   $('unfinished').hidden = !list.length;
-  $('unfinished').replaceChildren(el('h2', { textContent: 'Finish your run' }), el('ul', {}, ...list.slice(0, 3).map(x => {
-    const far = el('i');
+  $('unfinished').replaceChildren(el('h2', { textContent: 'Finish your run' }), el('ul', { className: 'row' }, ...list.map(x => {
+    const far = el('i'), left = videoLeft(x);
     far.style.width = `${x.of ? clamp(x.pos / x.of * 100, 2, 100) : 0}%`;
-    const left = videoLeft(x);
-    const go = el('button', { type: 'button', className: 'pick' }, el('span', { className: 'cover wide' }, picture(x.video), far), el('span', {},
-      el('b', { textContent: x.video.title }), el('small', { textContent: left ? `${minutesOf(left)} left` : ran(x) })), el('span', { className: 'start', textContent: 'Resume' }));
+    const go = el('button', { type: 'button', className: 'resume' }, picture(x.video, true),
+      el('span', { className: 'words' }, el('b', { textContent: x.video.title }), el('small', { textContent: left ? `${minutesOf(left)} left` : ran(x) })),
+      el('span', { className: 'start', textContent: 'Resume' }), far);
     go.onclick = () => startRun(videoOf(x), x);
-    const done = el('button', { type: 'button', className: 'remove', textContent: 'Done' });
+    const done = el('button', { type: 'button', className: 'markdone', textContent: 'Done' });
     done.setAttribute('aria-label', `Mark ${x.video.title} as done`);
     done.onclick = () => { setPaused(x, false); drawHome(); };
     return el('li', {}, go, done);
   })));
-  if (list.length > 3) {
-    const all = el('button', { type: 'button', className: 'all', textContent: `See all ${list.length}` });
-    all.onclick = $('log').onclick;
-    $('unfinished').append(all);
-  }
 }
 function drawRuns() {
   const sum = list => [`${toUser(list.reduce((n, x) => n + x.km, 0)).toFixed(1)} ${units === 'mi' ? 'mi' : 'km'}`, `${list.length} ${list.length === 1 ? 'run' : 'runs'}`];
