@@ -947,7 +947,7 @@ function startRun(video, from) {
     if (run !== r) return;
     r.player = new YT.Player('player', {
       width: '100%', height: '100%', videoId: video.id,
-      playerVars: { playsinline: 1, rel: 0, autoplay: 1, start: Math.max(0, Math.floor(r.pos) - 3), mute: soundOn ? 0 : 1, origin: location.origin },
+      playerVars: { playsinline: 1, rel: 0, controls: 0, fs: 0, iv_load_policy: 3, autoplay: 1, start: Math.max(0, Math.floor(r.pos) - 3), mute: soundOn ? 0 : 1, origin: location.origin },
       events: {
         onReady: () => { if (run === r) { applySound(); applyRate(); } },
         onStateChange: e => { if (run === r) onState(e.data); },
