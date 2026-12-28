@@ -160,11 +160,131 @@ $('keyform').onsubmit = e => {
 };
 
 /* ---------- the run ---------- */
-const PLAYING = 1, BUFFERING = 3, ENDED = 0;
+const PLAYING = 1, PAUSED = 2, BUFFERING = 3, ENDED = 0;
 const ytReady = new Promise(done => { window.onYouTubeIframeAPIReady = done; });
 document.head.append(el('script', { src: 'https://www.youtube.com/iframe_api' }));
 
 let run = null;
+
+/* ---------- music: a second, separate player, so it never follows the pace ---------- */
+// '' is off, 'all' or a style plays our own tracks, 'yt:<id>' plays a YouTube mix.
+let music = store.get('music', 'yt:' + MIXES[0][1][0][0]);
+let tempo = store.get('tempo', 170);
+const audio = new Audio();
+let queue = [], track = null, failed = 0;
+
+function musicChoices() {
+  const option = (value, textContent) => el('option', { value, textContent });
+  const group = (label, items) => el('optgroup', { label }, ...items);
+  const own = store.get('ownMix', '');
+  const long = m => m < 100 ? `${m} min` : `${+(m / 60).toFixed(1)} h`;
+  return [
+    ...(own ? [group('Your link', [option('yt:' + own, 'The YouTube link you added')])] : []),
+    ...MIXES.map(([label, mixes]) => group(label, mixes.map(([id, name, mins]) => option('yt:' + id, `${name} (${long(mins)})`)))),
+    group('Tracks in this app', [option('all', 'All tracks, shuffled'), option('rock', 'Rock'), option('electronic', 'Electronic'), option('upbeat', 'Upbeat')]),
+    group('No music here', [option('', 'Off, or use my own music app')]),
+  ];
+}
+function drawMusicChoices() {
+  for (const s of document.querySelectorAll('.pickMusic')) {
+    s.replaceChildren(...musicChoices());
+    s.value = music;
+    if (s.selectedIndex < 0) { music = 'all'; s.value = music; }
+  }
+}
+function setMusic(value) {
+  music = value;
+  store.set('music', value);
+  document.querySelectorAll('.pickMusic').forEach(s => { s.value = value; });
+  if (run) startMusic();
+}
+function startMusic() {
+  stopMusic();
+  const mix = music.startsWith('yt:') && music.slice(3);
+  $('mix').hidden = !mix;
+  $('track').hidden = !music || !!mix;
+  $('run').classList.toggle('withmix', !!mix);
+  $('musicnote').textContent = '';
+  if (mix) startMix(mix);
+  else if (music) { queue = []; failed = 0; nextTrack(); }
+}
+function stopMusic() {
+  audio.pause();
+  track = null;
+  run?.mix?.destroy?.();
+  if (run) run.mix = null;
+  $('mix').replaceChildren();
+}
+function startMix(id) {
+  const r = run, box = el('div');
+  $('mix').replaceChildren(box);
+  $('musicnote').textContent = 'Press play on the music too.';
+  ytReady.then(() => {
+    if (run !== r || music !== 'yt:' + id || !box.isConnected) return;
+    r.mix = new YT.Player(box, {
+      width: '100%', height: '100%', videoId: id,
+      playerVars: { playsinline: 1, rel: 0, origin: location.origin },
+      events: {
+        onStateChange: e => {
+          if (run !== r) return;
+          if (e.data === PLAYING) { r.mixAt = Date.now(); if (!r.clashes) $('musicnote').textContent = ''; }
+          if (e.data === PAUSED && Date.now() - r.playedAt < 2500) clash();
+          if (e.data === ENDED) r.mix.playVideo();
+        },
+        onError: () => { if (run === r) $('musicnote').textContent = 'YouTube could not play this music. Choose another.'; },
+      },
+    });
+  });
+}
+// Some phones pause one video when another starts. Try once more, then say so.
+function clash() {
+  run.clashes = (run.clashes || 0) + 1;
+  if (run.clashes > 1) $('musicnote').textContent = 'Your phone seems to stop one video when the other plays. Choose one of the tracks in this app instead.';
+  return run.clashes === 1;
+}
+function nextTrack() {
+  const pool = TRACKS.filter(t => music === 'all' || t.style === music);
+  if (!queue.length) queue = pool.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  if (queue[0] === track && queue.length > 1) queue.push(queue.shift());
+  track = queue.shift();
+  audio.src = track.src;
+  setTempo();
+  audio.play().catch(() => drawTrack());
+  drawTrack();
+}
+function setTempo() {
+  if (!track) return;
+  audio.preservesPitch = true;
+  audio.defaultPlaybackRate = audio.playbackRate = tempo / track.bpm;
+}
+function drawTrack() {
+  $('title').textContent = track ? track.title : '';
+  $('playpause').textContent = audio.paused ? 'Play' : 'Pause';
+}
+audio.onplay = audio.onpause = drawTrack;
+audio.onplaying = () => { failed = 0; };
+audio.onended = () => { if (run && track) nextTrack(); };
+audio.onerror = () => {
+  if (!run || !track) return;
+  if (++failed < 3) nextTrack(); else $('musicnote').textContent = 'The music could not load. Check your connection.';
+};
+document.querySelectorAll('.pickMusic').forEach(s => { s.onchange = () => setMusic(s.value); });
+$('playpause').onclick = () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); };
+$('next').onclick = nextTrack;
+$('tempo').value = tempo;
+$('tempo').onchange = e => { tempo = +e.target.value; store.set('tempo', tempo); setTempo(); };
+$('addmix').onsubmit = e => {
+  e.preventDefault();
+  const id = videoId($('mixlink').value);
+  $('mixnote').textContent = id ? 'Added. It plays on your next run.' : 'That is not a YouTube video link.';
+  if (!id) return;
+  $('mixlink').value = '';
+  store.set('ownMix', id);
+  music = 'yt:' + id;
+  store.set('music', music);
+  drawMusicChoices();
+};
+drawMusicChoices();
 const round = (n, step) => Math.round(n / step) * step;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
@@ -174,6 +294,7 @@ function startRun(video) {
     video, kmh: store.get('kmh', 8), seconds: 0, km: 0, last: 0, state: -1, started: false,
     filmed: filmedAt(video), goal: readGoal(),
     player: null, stepsOnly: false, timer: 0, lock: null, asked: 0, sent: 0, sentAt: 0, stalls: 0, stalled: 0,
+    mix: null, mixAt: 0, playedAt: 0, clashes: 0,
   };
   $('library').hidden = true;
   $('run').hidden = false;
@@ -181,6 +302,7 @@ function startRun(video) {
   scrollTo(0, 0);
   draw();
   $('hint').textContent = 'If the video does not start by itself, press play on it.';
+  startMusic();          // inside the tap, or iPhones refuse to start the sound
   keepAwake();
   ytReady.then(() => {
     if (run !== r) return;
@@ -201,7 +323,9 @@ function startRun(video) {
 function onState(state) {
   if (state === BUFFERING && run.started && run.state === PLAYING) run.stalls++;
   run.state = state;
+  if (state === PAUSED && Date.now() - run.mixAt < 2500 && clash()) run.player.playVideo();
   if (state === PLAYING) {
+    run.playedAt = Date.now();
     run.started = true;
     applyRate();
   }
@@ -310,6 +434,7 @@ document.addEventListener('keydown', e => {
 
 function leave() {
   const r = run;
+  stopMusic();
   run = null;
   clearInterval(r.timer);
   clearTimeout(r.wait);

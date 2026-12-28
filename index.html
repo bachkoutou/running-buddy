@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -29,6 +29,7 @@
     <div class="chips" id="types" role="group" aria-label="Type of place">
       <button type="button" value="">Everywhere</button><button type="button" value="mountains">Mountains</button><button type="button" value="nature">Nature</button><button type="button" value="coast">Coast</button><button type="button" value="city">City</button>
     </div>
+    <label class="field">Music <select class="pickMusic" id="music"></select></label>
   </header>
 
   <p id="note" role="status"></p>
@@ -48,6 +49,11 @@
     <label>Units
       <select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select>
     </label>
+    <form id="addmix">
+      <label for="mixlink">Your own music from YouTube</label>
+      <div class="row"><input id="mixlink" type="text" inputmode="url" autocomplete="off" placeholder="YouTube link"><button>Add</button></div>
+      <p id="mixnote" role="status"></p>
+    </form>
     <form id="keyform">
       <label for="key">YouTube search key</label>
       <div class="row"><input id="key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…"><button>Save</button></div>
@@ -62,6 +68,7 @@
         <li>Copy the key and paste it above. It is saved on this device only.</li>
       </ol>
     </div>
+    <p class="credit">Tracks in this app: Kevin MacLeod (<a href="https://incompetech.com" target="_blank" rel="noopener">incompetech.com</a>), licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed and evened out in volume.</p>
   </details>
 </main>
 
@@ -79,6 +86,17 @@
       <div><dt>Video</dt><dd id="rate">1×</dd></div>
     </dl>
     <p id="hint" role="status"></p>
+    <div id="musicbox">
+      <select class="pickMusic" id="musicnow" aria-label="Music"></select>
+      <p id="musicnote" role="status"></p>
+      <div id="mix" hidden></div>
+      <div id="track" hidden>
+        <b id="title"></b>
+        <button id="playpause">Pause</button>
+        <button id="next">Next</button>
+        <select id="tempo" aria-label="Music tempo"><option value="160">160 BPM</option><option value="165">165 BPM</option><option value="170">170 BPM</option><option value="175">175 BPM</option><option value="180">180 BPM</option></select>
+      </div>
+    </div>
     <div id="tools">
       <button id="feelsSlow">Scenery too slow</button>
       <button id="feelsFast">Scenery too fast</button>
@@ -94,7 +112,8 @@
   <button id="done">Choose another run</button>
 </dialog>
 
-<script src="runs.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="runs.js?v=4"></script>
+<script src="music.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

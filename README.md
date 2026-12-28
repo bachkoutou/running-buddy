@@ -8,3 +8,4 @@ Static page, no build step. `index.html`, `style.css`, `app.js`, and the starter
 - Searching any place needs a free YouTube Data API key, pasted in Settings and kept on the device. Never commit a key here.
 - Run locally with `python3 -m http.server`; opening the file directly makes YouTube refuse to play (error 153).
 - Raise the `?v=` number in `index.html` when a script or stylesheet changes, so phones load the new one.
+- Music plays in its own player (`music.js`), so it stays at normal speed. The tracks in `music/` are by Kevin MacLeod (incompetech.com), CC BY 4.0, trimmed and evened out in volume.
