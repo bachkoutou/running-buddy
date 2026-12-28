@@ -49,6 +49,21 @@ h1{font-size:24px;font-weight:800;letter-spacing:-.02em}
 #unfinished .pick span.start{flex:none;font-size:15px;padding:8px 14px}
 .cover{position:relative}
 .cover i{position:absolute;left:0;bottom:0;height:4px;background:var(--sun)}
+#installhint{display:flex;align-items:center;margin:16px var(--r) 0 var(--l);max-width:640px;background:var(--raised);border-radius:18px}
+#installhint .openinstall{flex:1;display:flex;align-items:center;gap:12px;padding:10px 0 10px 12px;background:none;text-align:start;font-weight:400}
+#installhint img{border-radius:10px;flex:none}
+#installhint span:not(.get){flex:1}
+#installhint b,#installhint small{display:block;line-height:1.3}
+#installhint b{font-weight:600}
+#installhint small{color:var(--soft);font-size:14px}
+.get{flex:none;background:var(--lift);border-radius:16px;padding:5px 14px;font-weight:700;color:var(--sun)}
+#nohint{background:none;color:var(--soft)}
+#nohint .i{width:18px;height:18px}
+#install{background:var(--lift)}
+#installsteps{list-style:none;counter-reset:s;margin:0;padding:0;display:grid;gap:16px}
+#installsteps li{counter-increment:s;display:flex;gap:14px;align-items:center}
+#installsteps li::before{content:counter(s);flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--sun);color:var(--onsun);font-weight:700}
+#installsteps .i{display:inline-block;vertical-align:-5px;width:22px;height:22px;color:var(--sun)}
 #rows section{display:grid;grid-template-columns:1fr auto;align-items:center;margin-top:26px}
 h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 #rows h2{padding-left:var(--l)}
@@ -98,7 +113,6 @@ dialog::backdrop{background:#050a09b8}
 #backup p{margin-top:8px;color:var(--soft)}
 .sheet form p:empty{display:none}
 summary{font-weight:600;cursor:pointer;min-height:44px;padding:10px 0}
-#install p{color:var(--soft)}
 #keyhelp ol{padding-left:22px;margin:10px 0 0}
 #keyhelp li{margin:8px 0}
 .credit{color:var(--soft);font-size:14px}

@@ -1013,7 +1013,30 @@ show(RUNS, '');
 
 /* ---------- on the Home Screen ---------- */
 const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-$('install').hidden = installed;
+let installPrompt = null;      // Chrome and Android can install with one tap; iPhones need the Share menu
+function drawInstall(done = installed) {
+  $('install').hidden = done;
+  $('installhint').hidden = done || store.get('nohint', false);
+}
+function openInstall() {
+  if (installPrompt) { installPrompt.prompt(); installPrompt = null; return; }
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const share = '<svg class="i" viewBox="0 0 24 24" role="img" aria-label="Share"><path d="M12 15V3.500M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>';
+  const steps = apple ? [`Tap Share ${share} in your browser. In Safari it may be behind the three dots.`, 'Choose Add to Home Screen. You may need to scroll down or tap More.', 'Keep Open as Web App on, then tap Add.']
+    : /Android/.test(navigator.userAgent) ? ['Open your browser’s menu (the three dots).', 'Tap Add to Home screen or Install app.']
+    : /Mac/.test(navigator.userAgent) ? [`In Safari, click Share ${share}, then Add to Dock.`, 'In Chrome, open the three dots menu, then Cast, Save and Share, then Install.']
+    : ['Open your browser’s menu.', 'Choose the option to install this page as an app.'];
+  $('installsteps').innerHTML = steps.map(s => `<li><span>${s}</span></li>`).join('');
+  $('settings').close();
+  $('installing').showModal();
+}
+document.querySelectorAll('.openinstall').forEach(b => { b.onclick = openInstall; });
+$('nohint').onclick = () => { store.set('nohint', true); drawInstall(); };
+$('closeinstall').onclick = () => $('installing').close();
+$('installing').onclick = e => { if (e.target === $('installing')) $('installing').close(); };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+addEventListener('appinstalled', () => drawInstall(true));
+drawInstall();
 
 // There is no reload button on the Home Screen, so look for a new version when the app is opened again.
 const VERSION = document.querySelector('script[src^="app.js"]').getAttribute('src');
