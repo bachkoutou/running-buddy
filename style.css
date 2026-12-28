@@ -63,7 +63,7 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 #results{list-style:none;padding:0;display:grid;gap:22px 14px;grid-template-columns:repeat(auto-fill,minmax(min(44%,220px),1fr))}
 
 .musicbar{position:relative;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;background:var(--lift);border-radius:16px}
-.musicbar>.i:first-child{color:var(--sun)}
+#library>.musicbar>.i:first-child{color:var(--sun)}
 .musicbar .chev{color:var(--soft)}
 .musicbar span{flex:1}
 .musicbar b,.musicbar small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
@@ -98,9 +98,11 @@ summary{font-weight:600;cursor:pointer;min-height:44px;padding:10px 0}
 
 /* The run */
 #run{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
-#stage{aspect-ratio:16/9;width:100%;background:#000;margin-top:env(safe-area-inset-top)}
-#stage iframe,#mix iframe{width:100%;height:100%;border:0;display:block}
-#panel{display:flex;flex-direction:column;gap:16px;padding:20px 20px max(16px,env(safe-area-inset-bottom));overflow-y:auto}
+#stage{width:100%;height:50vh;height:50dvh;background:#000;margin-top:env(safe-area-inset-top);container-type:size;display:grid;place-content:center;overflow:hidden}
+.whole #stage{height:auto;aspect-ratio:16/9}
+#stage iframe{width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);border:0;display:block}
+#mix iframe{width:100%;height:100%;border:0;display:block}
+#panel{display:flex;flex-direction:column;gap:14px;padding:16px 20px max(14px,env(safe-area-inset-bottom));overflow-y:auto}
 #panel>*{flex-shrink:0}
 #speedbox{display:flex;align-items:center;justify-content:space-between;text-align:center}
 #speedbox button{width:76px;height:76px;border-radius:50%;padding:0;display:grid;place-items:center;flex:none;background:var(--sun);color:var(--onsun)}
@@ -115,10 +117,11 @@ dd{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
 #hint{text-align:center;color:var(--soft);font-weight:500}
 #hint:empty,#musicnote:empty{display:none}
 #musicbox{display:grid;gap:10px;margin-top:auto}
-#mix{height:200px;min-width:200px;border-radius:16px;overflow:hidden;background:#000}
-#track{display:flex;align-items:center;gap:10px}
-#title{flex:1;font-weight:600;line-height:1.2}
-#tempo{font-size:15px;font-weight:600}
+#nowbar{padding:6px}
+#nowbar label{position:relative;flex:1;display:flex;align-items:center;gap:8px;min-height:44px;padding-left:6px}
+#nowbar .round{background:var(--sun);color:var(--onsun)}
+#nowbar #next{background:none;color:var(--ink)}
+#mix{flex:none;height:200px;min-width:200px;border-radius:16px;overflow:hidden;background:#000}
 .play,.paused .pause{display:none}
 .paused .play{display:block;fill:currentColor}
 #tools{display:flex;align-items:center;gap:10px}
@@ -127,13 +130,22 @@ dd{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
 #scenery .i{width:20px;height:20px}
 #sound .on,#sound[aria-pressed=true] .off{display:none}
 #sound[aria-pressed=true] .on{display:block}
-#sound[aria-pressed=true]{background:var(--ink);color:var(--ground)}
+#sound[aria-pressed=true],#fit[aria-pressed=true]{background:var(--ink);color:var(--ground)}
 #end{margin-left:auto;border-radius:22px;background:var(--ink);color:var(--ground)}
+
+@media (orientation:portrait) and (max-height:760px){
+  #stage{height:44vh;height:44dvh}
+  #panel{gap:10px;padding-top:12px}
+  #speedbox button{width:68px;height:68px}
+  #speed{font-size:64px}
+}
 
 /* On its side (or on the TV): the video takes the height, controls sit beside it. */
 @media (orientation:landscape){
   #run{grid-template-rows:none;grid-template-columns:minmax(0,1fr) clamp(224px,20vw,360px);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
-  #stage{height:100%;aspect-ratio:auto;margin:0}
+  #stage,.whole #stage{height:100%;aspect-ratio:auto;margin:0}
+  #stage iframe{width:100cqw;height:100cqh}
+  #fit{display:none}
   #panel{padding:clamp(10px,2.4vh,28px) clamp(12px,1.3vw,26px);gap:clamp(8px,1.8vh,20px)}
   #speedbox button{width:clamp(48px,4.6vw,84px);height:clamp(48px,4.6vw,84px)}
   #speed{font-size:clamp(46px,5vw,96px)}
@@ -141,10 +153,8 @@ dd{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
   dl div{display:flex;justify-content:space-between;align-items:baseline}
   dd{font-size:clamp(17px,1.6vw,30px)}
   dt{font-size:clamp(14px,1.1vw,20px)}
-  #tools,#track{flex-wrap:wrap}
-  #track{gap:6px}
-  #track .round{width:42px;height:42px;min-height:0}
-  #tempo{flex:1;padding:0 26px 0 10px;background-position:right 6px center}
-  #title{order:-1;flex-basis:100%}
+  #tools{flex-wrap:wrap}
+  #scenery{flex:1;justify-content:space-between}
   #end{flex:1 0 100%}
+  #nowbar label{padding-left:0;gap:4px}
 }

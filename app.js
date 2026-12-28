@@ -260,8 +260,8 @@ function startMusic() {
   stopMusic();
   const mix = music.startsWith('yt:') && music.slice(3);
   $('mix').hidden = !mix;
-  $('track').hidden = !music || !!mix;
-  $('run').classList.toggle('withmix', !!mix);
+  $('temporow').hidden = $('next').hidden = !music || !!mix;
+  $('playpause').hidden = !music;
   $('musicnote').textContent = '';
   if (mix) startMix(mix);
   else if (music) { queue = []; failed = 0; nextTrack(); }
@@ -275,8 +275,9 @@ function stopMusic() {
 }
 function startMix(id) {
   const r = run, box = el('div');
+  r.mixAt = 0;
   $('mix').replaceChildren(box);
-  $('musicnote').textContent = 'Press play on the music too.';
+  drawTrack();
   ytReady.then(() => {
     if (run !== r || music !== 'yt:' + id || !box.isConnected) return;
     r.mix = new YT.Player(box, {
@@ -285,14 +286,31 @@ function startMix(id) {
       events: {
         onStateChange: e => {
           if (run !== r) return;
+          drawTrack();
           if (e.data === PLAYING) { r.mixAt = Date.now(); if (!r.clashes) $('musicnote').textContent = ''; }
           if (e.data === PAUSED && Date.now() - r.playedAt < 2500) clash();
           if (e.data === ENDED) r.mix.playVideo();
         },
+        onReady: () => { if (run === r && r.wantMix) toggleMix(); },
         onError: () => { if (run === r) $('musicnote').textContent = 'YouTube could not play this music. Choose another.'; },
       },
     });
   });
+}
+// The bar's button drives the YouTube player at the bottom of the panel. YouTube needs that player to stay on
+// the page at 200 pixels or more, and a phone may want the first tap to be on the player itself.
+const mixPlaying = () => [PLAYING, BUFFERING].includes(run?.mix?.getPlayerState?.());
+function toggleMix() {
+  const r = run, m = r.mix;
+  if (!m?.playVideo) { r.wantMix = !r.wantMix; return; }
+  r.wantMix = false;
+  if (mixPlaying()) { m.pauseVideo(); return; }
+  m.playVideo();
+  setTimeout(() => {
+    if (run !== r || r.mix !== m || mixPlaying() || r.mixAt) return;
+    $('musicnote').textContent = 'Your phone wants the first tap on the music video below. After that, the button here works.';
+    $('mix').scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }, 2500);
 }
 // Some phones pause one video when another starts. Try once more, then say so.
 function clash() {
@@ -316,9 +334,13 @@ function setTempo() {
   audio.defaultPlaybackRate = audio.playbackRate = tempo / track.bpm;
 }
 function drawTrack() {
-  $('title').textContent = track ? track.title : '';
-  $('playpause').classList.toggle('paused', audio.paused);
-  $('playpause').setAttribute('aria-label', audio.paused ? 'Play music' : 'Pause music');
+  const playing = music.startsWith('yt:') ? mixPlaying() : !audio.paused;
+  $('playpause').classList.toggle('paused', !playing);
+  $('playpause').setAttribute('aria-label', playing ? 'Pause music' : 'Play music');
+  if (track) {
+    $('nowbar').querySelector('b').textContent = track.title;
+    $('nowbar').querySelector('small').textContent = `${$('musicnow').selectedOptions[0].textContent}, ${tempo} BPM`;
+  }
 }
 audio.onplay = audio.onpause = drawTrack;
 audio.onplaying = () => { failed = 0; };
@@ -328,10 +350,10 @@ audio.onerror = () => {
   if (++failed < 3) nextTrack(); else $('musicnote').textContent = 'The music could not load. Check your connection.';
 };
 document.querySelectorAll('.pickMusic').forEach(s => { s.onchange = () => setMusic(s.value); });
-$('playpause').onclick = () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); };
+$('playpause').onclick = () => { if (music.startsWith('yt:')) toggleMix(); else if (audio.paused) audio.play().catch(() => {}); else audio.pause(); };
 $('next').onclick = nextTrack;
 $('tempo').value = tempo;
-$('tempo').onchange = e => { tempo = +e.target.value; store.set('tempo', tempo); setTempo(); };
+$('tempo').onchange = e => { tempo = +e.target.value; store.set('tempo', tempo); setTempo(); drawTrack(); };
 $('addmix').onsubmit = e => {
   e.preventDefault();
   const id = videoId($('mixlink').value);
@@ -353,11 +375,12 @@ function startRun(video) {
     video, kmh: store.get('kmh', 8), seconds: 0, km: 0, last: 0, state: -1, started: false,
     filmed: filmedAt(video), goal: readGoal(),
     player: null, stepsOnly: false, timer: 0, lock: null, asked: 0, sent: 0, sentAt: 0, stalls: 0, stalled: 0,
-    mix: null, mixAt: 0, playedAt: 0, clashes: 0,
+    mix: null, mixAt: 0, wantMix: false, playedAt: 0, clashes: 0,
   };
   if (RUNS.includes(video)) store.set('last', video.id);
   $('library').hidden = true;
   $('run').hidden = false;
+  $('panel').scrollTop = 0;
   $('stage').replaceChildren(el('div', { id: 'player' }));
   scrollTo(0, 0);
   draw();
@@ -418,7 +441,7 @@ function draw() {
   $('dist').textContent = `${toUser(run.km).toFixed(2)} ${u}`;
   if (run.started) {
     const g = run.goal, left = g && (g.km ? g.km - run.km : g.minutes * 60 - run.seconds);
-    $('hint').textContent = !g ? '' : left <= 0 ? `${g.label} done. Keep going, or press End run.` : g.km ? `${toUser(left).toFixed(2)} ${u} to go` : `${clock(left)} to go`;
+    $('hint').textContent = !g ? '' : left <= 0 ? `${g.label} done. Keep going, or press End.` : g.km ? `${toUser(left).toFixed(2)} ${u} to go` : `${clock(left)} to go`;
   }
   const g = run.goal;
   $('bar').hidden = !g;
@@ -487,6 +510,15 @@ $('slower').onclick = () => setSpeed(-1);
 $('faster').onclick = () => setSpeed(1);
 $('feelsSlow').onclick = () => scenery(1 / 1.1);
 $('feelsFast').onclick = () => scenery(1.1);
+// Upright, the video fills half the screen and loses its sides; this shows the whole picture instead.
+let whole = store.get('whole', false);
+function drawFit() {
+  $('run').classList.toggle('whole', whole);
+  $('fit').setAttribute('aria-pressed', whole);
+  $('fit').setAttribute('aria-label', whole ? 'Make the video fill half the screen' : 'Show the whole video');
+}
+$('fit').onclick = () => { whole = !whole; store.set('whole', whole); drawFit(); };
+drawFit();
 $('sound').onclick = () => { soundOn = !soundOn; store.set('videoSound', soundOn); drawToggles(); applySound(); };
 $('end').onclick = endRun;
 $('done').onclick = () => $('summary').close();

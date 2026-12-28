@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -63,11 +63,6 @@
 <main id="run" hidden>
   <div id="stage"><div id="player"></div></div>
   <section id="panel">
-    <div id="speedbox">
-      <button id="slower" aria-label="Slower"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-      <div><output id="speed">8.0</output><span id="unit">km/h</span></div>
-      <button id="faster" aria-label="Faster"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
-    </div>
     <dl>
       <div><dt>Time</dt><dd id="time">0:00</dd></div>
       <div><dt>Distance</dt><dd id="dist">0.00 km</dd></div>
@@ -75,22 +70,27 @@
     </dl>
     <div id="bar" hidden><i></i></div>
     <p id="hint" role="status"></p>
+    <div id="speedbox">
+      <button id="slower" aria-label="Slower"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <div><output id="speed">8.0</output><span id="unit">km/h</span></div>
+      <button id="faster" aria-label="Faster"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+    </div>
     <div id="musicbox">
-      <label class="musicbar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span><b></b><small></small></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg><select class="pickMusic" id="musicnow" aria-label="Music"></select></label>
-      <p id="musicnote" role="status"></p>
-      <div id="mix" hidden></div>
-      <div id="track" hidden>
+      <div class="musicbar" id="nowbar">
         <button class="round" id="playpause" aria-label="Pause music"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8.5 6v12M15.5 6v12"/><path class="play" d="M8 5.5v13l11-6.5z"/></svg></button>
-        <b id="title"></b>
-        <select id="tempo" aria-label="Music tempo"><option value="160">160 BPM</option><option value="165">165 BPM</option><option value="170">170 BPM</option><option value="175">175 BPM</option><option value="180">180 BPM</option></select>
+        <label><span><b></b><small></small></span><svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg><select class="pickMusic" id="musicnow" aria-label="Choose music"></select></label>
         <button class="round" id="next" aria-label="Next track"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6v12l9-6zM18 6v12"/></svg></button>
       </div>
+      <p id="musicnote" role="status"></p>
     </div>
     <div id="tools">
       <div id="scenery"><button id="feelsFast" aria-label="Scenery too fast, slow it down"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><span>Scenery</span><button id="feelsSlow" aria-label="Scenery too slow, speed it up"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></div>
+      <button class="round" id="fit" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4"/></svg></button>
       <button class="round" id="sound" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
-      <button id="end">End run</button>
+      <button id="end">End</button>
     </div>
+    <div id="mix" hidden></div>
+    <label class="line" id="temporow" hidden>Music tempo <select id="tempo" aria-label="Music tempo"><option value="160">160 BPM</option><option value="165">165 BPM</option><option value="170">170 BPM</option><option value="175">175 BPM</option><option value="180">180 BPM</option></select></label>
   </section>
 </main>
 
@@ -136,8 +136,8 @@
   </div>
 </dialog>
 
-<script src="runs.js?v=6"></script>
-<script src="music.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="runs.js?v=7"></script>
+<script src="music.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
