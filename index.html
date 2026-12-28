@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -22,9 +22,12 @@
       <input id="place" type="search" placeholder="Paris, Swiss Alps, Kyoto…" aria-label="Place" autocomplete="off" enterkeyhint="search">
       <button class="go">Search</button>
     </form>
-    <div class="kinds" role="group" aria-label="Type of video">
-      <button type="button" data-kind="run" aria-pressed="true">Runs</button>
-      <button type="button" data-kind="walk" aria-pressed="false">Walks</button>
+    <div class="chips" id="kinds" role="group" aria-label="Runs or walks">
+      <button type="button" value="run">Runs</button><button type="button" value="walk">Walks</button>
+    </div>
+    <div class="chips" id="goals" role="group" aria-label="How far or how long"></div>
+    <div class="chips" id="types" role="group" aria-label="Type of place">
+      <button type="button" value="">Everywhere</button><button type="button" value="mountains">Mountains</button><button type="button" value="nature">Nature</button><button type="button" value="coast">Coast</button><button type="button" value="city">City</button>
     </div>
   </header>
 
@@ -36,7 +39,8 @@
       <button>Run it</button>
     </form>
   </section>
-  <h2 id="heading">Ready to run</h2>
+  <h2 id="heading"></h2>
+  <p id="empty" role="status"></p>
   <ul id="results"></ul>
 
   <details id="settings">
@@ -78,7 +82,7 @@
     <div id="tools">
       <button id="feelsSlow">Scenery too slow</button>
       <button id="feelsFast">Scenery too fast</button>
-      <button id="sound" aria-pressed="true">Sound on</button>
+      <button id="sound" aria-pressed="false">Video sound off</button>
       <button id="end">End run</button>
     </div>
   </section>
@@ -90,7 +94,7 @@
   <button id="done">Choose another run</button>
 </dialog>
 
-<script src="runs.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="runs.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

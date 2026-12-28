@@ -7,9 +7,11 @@ const store = {
   set(k, v) { try { localStorage.setItem('rb.' + k, JSON.stringify(v)); } catch { /* private browsing */ } },
 };
 const KM_PER_MI = 1.609344;
+const toUser = km => units === 'mi' ? km / KM_PER_MI : km;
 const FILMED_KMH = { run: 10, walk: 5 };       // starting guess, corrected with the "Scenery too…" buttons
 let units = store.get('units', 'km');
-let kind = 'run';
+let kind = 'run', type = '', goal = store.get('goal', '');   // goal: '', '5d' (5 km or miles) or '30t' (minutes)
+let shown = { list: [], heading: '', local: true };
 let searchNo = 0;
 
 /* ---------- library ---------- */
@@ -21,14 +23,34 @@ function el(tag, props = {}, ...kids) {
 const decode = s => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-function show(list, heading) {
-  $('heading').textContent = heading;
-  $('heading').hidden = !list.length;
+const filmedAt = v => store.get('filmed.' + v.id, v.km ? v.km / v.mins * 60 : FILMED_KMH[v.kind]);
+const lengthKm = v => v.km || filmedAt(v) * v.mins / 60;
+const dist = km => { const d = toUser(km); return `${d < 10 ? +d.toFixed(1) : Math.round(d)} ${units === 'mi' ? 'mi' : 'km'}`; };
+function readGoal() {
+  const n = parseInt(goal, 10);
+  if (!n) return null;
+  return goal.endsWith('t') ? { minutes: n, label: `${n} minutes` } : { km: units === 'mi' ? n * KM_PER_MI : n, label: `${n} ${units === 'mi' ? 'miles' : 'km'}` };
+}
+function show(list, heading, local = true) { shown = { list, heading, local }; drawList(); }
+function drawList() {
+  const { local, heading } = shown, g = readGoal();
+  $('types').hidden = !local;
+  let list = shown.list.filter(v => !local || (v.kind === kind && (!type || v.type === type)));
+  const before = list.length;
+  if (g) {
+    list = list.filter(v => v.mins && (g.km ? lengthKm(v) >= g.km * 0.97 : v.mins >= g.minutes));
+    list.sort((a, b) => g.km ? lengthKm(a) - lengthKm(b) : a.mins - b.mins);
+  }
+  const what = kind === 'walk' ? 'walk' : 'run';
+  $('heading').textContent = heading || `${list.length} ${what}${list.length === 1 ? '' : 's'}${g ? ` of ${g.label} or more` : ''}`;
+  $('empty').textContent = list.length || !before ? '' : `None of these ${before} is long enough for ${g.label}. Choose a shorter length.`;
+  if (!list.length && !before && local && !$('note').textContent) $('empty').textContent = 'Nothing here yet. Try another type of place.';
   $('results').replaceChildren(...list.map(v => {
     const img = el('img', { src: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, alt: '', loading: 'lazy' });
     const pic = el('span', { className: 'pic' }, img);
-    if (v.length) pic.append(el('span', { className: 'len', textContent: v.length }));
-    const b = el('button', { type: 'button' }, pic, el('b', { textContent: v.title }), el('small', { textContent: v.channel }));
+    if (v.mins) pic.append(el('span', { className: 'len', textContent: `${v.mins} min` }));
+    const b = el('button', { type: 'button' }, pic, el('b', { textContent: v.title }),
+      el('small', { textContent: `${v.mins ? `${v.km ? '' : 'About '}${dist(lengthKm(v))} · ` : ''}${v.channel}` }));
     b.onclick = () => startRun(v);
     return el('li', {}, b);
   }));
@@ -52,7 +74,7 @@ async function yt(path, params) {
 }
 
 async function searchYouTube(place, k) {
-  const cacheKey = `s.${k}.${plain(place)}`;
+  const cacheKey = `s2.${k}.${plain(place)}`;
   const hit = store.get(cacheKey);
   if (hit && Date.now() - hit.at < 7 * 864e5) return hit.list;
   const found = await yt('search', {
@@ -64,7 +86,7 @@ async function searchYouTube(place, k) {
   const mins = Object.fromEntries(info.items.map(i => [i.id, minutes(i.contentDetails.duration)]));
   const list = found.items.map(i => ({
     id: i.id.videoId, title: decode(i.snippet.title), channel: decode(i.snippet.channelTitle),
-    length: mins[i.id.videoId] ? `${mins[i.id.videoId]} min` : '', place, kind: k,
+    mins: mins[i.id.videoId] || 0, km: 0, place, kind: k,
   }));
   store.set(cacheKey, { at: Date.now(), list });
   return list;
@@ -74,14 +96,14 @@ async function search() {
   const place = $('place').value.trim();
   const mine = ++searchNo;
   $('more').hidden = true;
-  if (!place) { $('note').textContent = ''; show(RUNS, 'Ready to run'); return; }
+  if (!place) { $('note').textContent = ''; show(RUNS, ''); return; }
   const words = plain(place).split(/\s+/);
-  const local = RUNS.filter(r => { const t = plain(`${r.title} ${r.tags} ${r.place}`); return words.every(w => t.includes(w)); });
+  const local = RUNS.filter(r => { const t = plain(`${r.title} ${r.tags} ${r.type}`); return words.every(w => t.includes(w)); });
   const manual = text => {
     $('note').textContent = text;
     $('yt').href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${place} ${kind === 'walk' ? 'virtual walk 4k' : 'virtual run treadmill'}`);
     $('more').hidden = false;
-    show(local, 'Ready to run');
+    show(local, '');
   };
   if (!store.get('key', '')) {
     manual('Add a free search key in Settings and this box will search all of YouTube. Until then:');
@@ -93,7 +115,7 @@ async function search() {
     if (mine !== searchNo) return;
     if (!list.length) { manual(`No long ${kind === 'walk' ? 'walks' : 'runs'} found for ${place}. Try ${kind === 'walk' ? 'a bigger place nearby' : 'Walks, or a bigger place nearby'}.`); return; }
     $('note').textContent = '';
-    show(list, `${kind === 'walk' ? 'Walks' : 'Runs'} in ${place}`);
+    show(list, `${kind === 'walk' ? 'Walks' : 'Runs'} in ${place}`, false);
   } catch (e) {
     if (mine === searchNo) manual(e instanceof TypeError ? 'No connection to YouTube search.' : e.message);
   }
@@ -106,20 +128,30 @@ function videoId(text) {
 
 $('search').onsubmit = e => { e.preventDefault(); $('place').blur(); search(); };
 $('place').addEventListener('input', () => { if (!$('place').value) search(); });
-document.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => {
-  kind = b.dataset.kind;
-  document.querySelectorAll('[data-kind]').forEach(x => x.setAttribute('aria-pressed', x === b));
-  if ($('place').value.trim()) search();
-});
+function chips(box, get, set) {
+  const draw = () => box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.value === get()));
+  box.onclick = e => { const b = e.target.closest('button'); if (b) { set(b.value); draw(); } };
+  draw();
+}
+function drawGoals() {
+  const u = units === 'mi' ? 'mi' : 'km';
+  const goals = [['', 'Any length'], ...(units === 'mi' ? [2, 3, 6, 9] : [3, 5, 10, 15]).map(n => [`${n}d`, `${n} ${u}`]), ['30t', '30 min'], ['45t', '45 min'], ['60t', '60 min']];
+  if (!goals.some(g => g[0] === goal)) goal = '';
+  $('goals').replaceChildren(...goals.map(([value, textContent]) => el('button', { type: 'button', value, textContent })));
+  chips($('goals'), () => goal, v => { goal = v; store.set('goal', v); drawList(); });
+}
+chips($('kinds'), () => kind, v => { kind = v; if ($('place').value.trim()) search(); else drawList(); });
+chips($('types'), () => type, v => { type = v; drawList(); });
+drawGoals();
 $('paste').onsubmit = e => {
   e.preventDefault();
   const id = videoId($('link').value);
   if (!id) { $('note').textContent = 'That is not a YouTube video link. Copy it with Share, then Copy link.'; return; }
   $('link').value = '';
-  startRun({ id, title: '', channel: '', place: $('place').value.trim(), kind });
+  startRun({ id, title: '', channel: '', mins: 0, km: 0, place: $('place').value.trim(), kind });
 };
 $('units').value = units;
-$('units').onchange = e => { units = e.target.value; store.set('units', units); };
+$('units').onchange = e => { units = e.target.value; store.set('units', units); drawGoals(); drawList(); };
 $('key').value = store.get('key', '');
 $('keyform').onsubmit = e => {
   e.preventDefault();
@@ -135,13 +167,12 @@ document.head.append(el('script', { src: 'https://www.youtube.com/iframe_api' })
 let run = null;
 const round = (n, step) => Math.round(n / step) * step;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
-const toUser = km => units === 'mi' ? km / KM_PER_MI : km;
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 
 function startRun(video) {
   const r = run = {
     video, kmh: store.get('kmh', 8), seconds: 0, km: 0, last: 0, state: -1, started: false,
-    filmed: store.get('filmed.' + video.id, FILMED_KMH[video.kind]),
+    filmed: filmedAt(video), goal: readGoal(),
     player: null, stepsOnly: false, timer: 0, lock: null, asked: 0, sent: 0, sentAt: 0, stalls: 0, stalled: 0,
   };
   $('library').hidden = true;
@@ -149,13 +180,13 @@ function startRun(video) {
   $('stage').replaceChildren(el('div', { id: 'player' }));
   scrollTo(0, 0);
   draw();
-  $('hint').textContent = 'Press play on the video when you are ready to run.';
+  $('hint').textContent = 'If the video does not start by itself, press play on it.';
   keepAwake();
   ytReady.then(() => {
     if (run !== r) return;
     r.player = new YT.Player('player', {
       width: '100%', height: '100%', videoId: video.id,
-      playerVars: { playsinline: 1, rel: 0, autoplay: 1, origin: location.origin },
+      playerVars: { playsinline: 1, rel: 0, autoplay: 1, mute: soundOn ? 0 : 1, origin: location.origin },
       events: {
         onReady: () => { if (run === r) { applySound(); applyRate(); } },
         onStateChange: e => { if (run === r) onState(e.data); },
@@ -172,7 +203,6 @@ function onState(state) {
   run.state = state;
   if (state === PLAYING) {
     run.started = true;
-    $('hint').textContent = '';
     applyRate();
   }
   if (state === ENDED) endRun();
@@ -202,6 +232,10 @@ function draw() {
   $('unit').textContent = units === 'mi' ? 'mph' : 'km/h';
   $('time').textContent = clock(run.seconds);
   $('dist').textContent = `${toUser(run.km).toFixed(2)} ${u}`;
+  if (run.started) {
+    const g = run.goal, left = g && (g.km ? g.km - run.km : g.minutes * 60 - run.seconds);
+    $('hint').textContent = !g ? '' : left <= 0 ? `${g.label} done. Keep going, or press End run.` : g.km ? `${toUser(left).toFixed(2)} ${u} to go` : `${clock(left)} to go`;
+  }
   const rate = run.player?.getPlaybackRate?.() || 1;
   $('rate').textContent = `${+rate.toFixed(2)}×`;
 }
@@ -253,10 +287,11 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (run && !document.hidden) { run.last = Date.now(); keepAwake(); } });
 
-let soundOn = store.get('sound', true);
+// Off by default: YouTube speeds the sound up with the picture, and a muted video lets the runner's own music play.
+let soundOn = store.get('videoSound', false);
 function applySound() { soundOn ? run.player?.unMute?.() : run.player?.mute?.(); }
 function drawToggles() {
-  $('sound').textContent = `Sound ${soundOn ? 'on' : 'off'}`; $('sound').setAttribute('aria-pressed', soundOn);
+  $('sound').textContent = `Video sound ${soundOn ? 'on' : 'off'}`; $('sound').setAttribute('aria-pressed', soundOn);
 }
 drawToggles();
 
@@ -264,7 +299,7 @@ $('slower').onclick = () => setSpeed(-1);
 $('faster').onclick = () => setSpeed(1);
 $('feelsSlow').onclick = () => scenery(1 / 1.1);
 $('feelsFast').onclick = () => scenery(1.1);
-$('sound').onclick = () => { soundOn = !soundOn; store.set('sound', soundOn); drawToggles(); applySound(); };
+$('sound').onclick = () => { soundOn = !soundOn; store.set('videoSound', soundOn); drawToggles(); applySound(); };
 $('end').onclick = endRun;
 $('done').onclick = () => $('summary').close();
 document.addEventListener('keydown', e => {
@@ -283,6 +318,7 @@ function leave() {
   $('stage').replaceChildren();
   $('run').hidden = true;
   $('library').hidden = false;
+  drawList();
 }
 function endRun() {
   const { seconds, km, video, stalls, stalled } = run;
@@ -294,4 +330,4 @@ function endRun() {
   $('summary').showModal();
 }
 
-show(RUNS, 'Ready to run');
+show(RUNS, '');
