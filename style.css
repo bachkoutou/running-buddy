@@ -44,10 +44,9 @@ details>label{display:flex;justify-content:space-between;align-items:center;gap:
 dl{display:grid;grid-template-columns:repeat(3,1fr);margin:0;text-align:center}
 dt{color:var(--soft);font-size:15px}
 dd{margin:0;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
-#say{margin:0;flex:1 0 auto;font-size:19px;line-height:1.4;min-height:5.6em}
+#hint{margin:0;flex:1 0 auto;font-size:19px;line-height:1.4;text-align:center}
 #tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #tools button{padding:0 8px;font-size:15px}
-#end{grid-column:1/-1}
 
 /* On its side (or on the TV): the video takes the height, controls sit beside it. */
 @media (orientation:landscape){
@@ -62,7 +61,7 @@ dd{margin:0;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
   dl div{display:flex;justify-content:space-between;align-items:baseline}
   dd{font-size:clamp(17px,1.7vw,32px)}
   dt{font-size:clamp(14px,1.2vw,22px)}
-  #say{font-size:clamp(15px,1.4vw,28px);min-height:0}
+  #hint{font-size:clamp(15px,1.4vw,28px)}
   #tools{grid-template-columns:1fr}
 }
 dialog{border:0;border-radius:20px;background:var(--ink);color:var(--ground);padding:28px;max-width:min(420px,calc(100vw - 32px))}

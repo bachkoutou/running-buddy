@@ -8,9 +8,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0d2b2a">
 <meta name="apple-mobile-web-app-title" content="Running buddy">
+<link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 
@@ -43,9 +44,6 @@
     <label>Units
       <select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select>
     </label>
-    <label>Coach talks every
-      <select id="every"><option value="60">1 minute</option><option value="120">2 minutes</option><option value="240">4 minutes</option></select>
-    </label>
     <form id="keyform">
       <label for="key">YouTube search key</label>
       <div class="row"><input id="key" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…"><button>Save</button></div>
@@ -76,11 +74,10 @@
       <div><dt>Distance</dt><dd id="dist">0.00 km</dd></div>
       <div><dt>Video</dt><dd id="rate">1×</dd></div>
     </dl>
-    <p id="say" aria-live="polite"></p>
+    <p id="hint" role="status"></p>
     <div id="tools">
       <button id="feelsSlow">Scenery too slow</button>
       <button id="feelsFast">Scenery too fast</button>
-      <button id="coach" aria-pressed="true">Coach on</button>
       <button id="sound" aria-pressed="true">Sound on</button>
       <button id="end">End run</button>
     </div>
@@ -93,7 +90,7 @@
   <button id="done">Choose another run</button>
 </dialog>
 
-<script src="runs.js"></script>
-<script src="app.js"></script>
+<script src="runs.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

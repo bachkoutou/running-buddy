@@ -9,7 +9,6 @@ const store = {
 const KM_PER_MI = 1.609344;
 const FILMED_KMH = { run: 10, walk: 5 };       // starting guess, corrected with the "Scenery too…" buttons
 let units = store.get('units', 'km');
-let every = store.get('every', 120);
 let kind = 'run';
 let searchNo = 0;
 
@@ -121,48 +120,12 @@ $('paste').onsubmit = e => {
 };
 $('units').value = units;
 $('units').onchange = e => { units = e.target.value; store.set('units', units); };
-$('every').value = every;
-$('every').onchange = e => { every = +e.target.value; store.set('every', every); };
 $('key').value = store.get('key', '');
 $('keyform').onsubmit = e => {
   e.preventDefault();
   store.set('key', $('key').value.trim());
   $('keynote').textContent = $('key').value.trim() ? 'Saved. Search for a place to try it.' : 'Key removed.';
 };
-
-/* ---------- what the coach knows about the place (Wikipedia) ---------- */
-async function wiki(params) {
-  const r = await fetch('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ origin: '*', action: 'query', format: 'json', formatversion: 2, redirects: 1, ...params }));
-  if (!r.ok) throw Error('wikipedia');
-  return ((await r.json()).query?.pages || []).sort((a, b) => (a.index || 0) - (b.index || 0));
-}
-function sentences(text) {
-  const clean = text.replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/ ([,.;])/g, '$1');
-  // Not a break after an initial or a common short form ("St. Paul", "J. Smith").
-  return clean.replace(/([.!?]) (?=[A-Z0-9"“])/g, (m, p, at) => /(?:\b[A-Z]|\b(?:St|Mt|Dr|Mr|Mrs|vs|c|ca|No))$/.test(clean.slice(0, at)) ? m : p + '\n')
-    .split('\n').filter(s => s.length > 25);
-}
-async function placeFacts(place) {
-  if (!place) return [];
-  const intro = { prop: 'extracts|coordinates', exintro: 1, explaintext: 1, coprop: 'type' };
-  let [page] = await wiki({ ...intro, titles: place });
-  if (!page?.extract || /may refer to/.test(page.extract.slice(0, 200))) [page] = await wiki({ ...intro, generator: 'search', gsrsearch: place, gsrlimit: 1 });
-  if (!page?.extract) return [];
-  const s = sentences(page.extract).slice(0, 12), facts = [];
-  for (let i = 0; i < s.length; i += 2) facts.push(s.slice(i, i + 2).join(' '));
-  const c = page.coordinates?.[0];
-  if (c && !/country|adm1st/.test(c.type || '')) {
-    const near = await wiki({
-      prop: 'extracts', exintro: 1, explaintext: 1, exlimit: 20,
-      generator: 'geosearch', ggscoord: `${c.lat}|${c.lon}`, ggsradius: 5000, ggslimit: 20,
-    }).catch(() => []);
-    const spots = near.filter(p => p.pageid !== page.pageid && p.extract?.length > 120)
-      .map(p => `Somewhere near here: ${sentences(p.extract).slice(0, 2).join(' ')}`);
-    // Alternate the place itself with what is around it.
-    return facts.flatMap((f, i) => spots[i] ? [f, spots[i]] : [f]).concat(spots.slice(facts.length));
-  }
-  return facts;
-}
 
 /* ---------- the run ---------- */
 const PLAYING = 1, BUFFERING = 3, ENDED = 0;
@@ -179,16 +142,14 @@ function startRun(video) {
   const r = run = {
     video, kmh: store.get('kmh', 8), seconds: 0, km: 0, last: 0, state: -1, started: false,
     filmed: store.get('filmed.' + video.id, FILMED_KMH[video.kind]),
-    facts: [], tips: 0, turn: 0, nextTalk: 45, player: null, stepsOnly: false, timer: 0, lock: null, asked: 0,
+    player: null, stepsOnly: false, timer: 0, lock: null, asked: 0, sent: 0, sentAt: 0, stalls: 0, stalled: 0,
   };
   $('library').hidden = true;
   $('run').hidden = false;
   $('stage').replaceChildren(el('div', { id: 'player' }));
   scrollTo(0, 0);
   draw();
-  $('say').textContent = 'Press play on the video when you are ready to run.';
-  unlockVoice();
-  placeFacts(video.place).then(f => { r.facts = f; }).catch(() => { /* the coach still gives running cues */ });
+  $('hint').textContent = 'Press play on the video when you are ready to run.';
   keepAwake();
   ytReady.then(() => {
     if (run !== r) return;
@@ -207,15 +168,12 @@ function startRun(video) {
 }
 
 function onState(state) {
+  if (state === BUFFERING && run.started && run.state === PLAYING) run.stalls++;
   run.state = state;
-  run.last = Date.now();
   if (state === PLAYING) {
+    run.started = true;
+    $('hint').textContent = '';
     applyRate();
-    if (!run.started) {
-      run.started = true;
-      const where = run.video.title && run.video.kind === 'run' && RUNS.includes(run.video) ? run.video.title : run.video.place;
-      talk(`${where ? `Welcome to ${where}. ` : 'Here we go. '}Start easy and let your legs warm up.`);
-    }
   }
   if (state === ENDED) endRun();
 }
@@ -233,7 +191,7 @@ function tick() {
   if (run.started && (run.state === PLAYING || run.state === BUFFERING)) {
     run.seconds += dt;
     run.km += run.kmh * dt / 3600;
-    if (run.seconds >= run.nextTalk) { run.nextTalk = run.seconds + every; coachTurn(); }
+    if (run.state === BUFFERING) run.stalled += dt;
   }
   draw();
 }
@@ -254,19 +212,24 @@ function setSpeed(dir) {
   store.set('kmh', run.kmh);
   draw();
   clearTimeout(run.wait);
-  run.wait = setTimeout(applyRate, 350);
+  run.wait = setTimeout(applyRate, 700);
 }
 
 /* The video should move as fast as the runner: running speed / speed it was filmed at.
-   Ask for the exact rate first; if YouTube rounds it, use the nearest step it offers. */
+   Ask for the exact rate first; if YouTube rounds it, use the nearest step it offers.
+   A change of rate can make the player load again, so never ask while it is loading,
+   and do not keep repeating a rate it has just been given. */
 function applyRate() {
   const p = run?.player;
-  if (!p?.setPlaybackRate) return;
+  if (!p?.setPlaybackRate || run.state === BUFFERING) return;
   const r = run, want = clamp(+round(r.kmh / r.filmed, 0.05).toFixed(2), 0.25, 2);
   const steps = p.getAvailablePlaybackRates?.() || [];
   const nearest = steps.length > 1 ? steps.reduce((a, b) => Math.abs(b - want) < Math.abs(a - want) ? b : a) : want;
   const ask = r.stepsOnly ? nearest : want;
   if (Math.abs(p.getPlaybackRate() - ask) < 0.01) return;
+  if (ask === r.sent && Date.now() - r.sentAt < 15000) return;
+  r.sent = ask;
+  r.sentAt = Date.now();
   p.setPlaybackRate(ask);
   const n = ++r.asked;
   setTimeout(() => {
@@ -290,54 +253,9 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (run && !document.hidden) { run.last = Date.now(); keepAwake(); } });
 
-/* ---------- coach ---------- */
-const TIPS = [
-  'Drop your shoulders and keep your hands loose.',
-  'Look ahead at the path, not down at your feet.',
-  'Short, light steps. Let your feet land under you.',
-  'Breathe out fully, and find a rhythm you can hold.',
-  'You should still be able to say a short sentence. If not, slow down a little.',
-  'Stand tall, and lean forward slightly from the ankles.',
-  'If you are thirsty, this is a good moment for a sip of water.',
-];
-let coachOn = store.get('coach', true), soundOn = store.get('sound', true);
-
-function progress() {
-  const m = Math.round(run.seconds / 60), d = toUser(run.km).toFixed(1);
-  return `${m} ${m === 1 ? 'minute' : 'minutes'}, ${d} ${units === 'mi' ? 'miles' : 'kilometres'}.`;
-}
-function coachTurn() {
-  const fact = run.turn++ % 2 === 0 ? run.facts.shift() : null;
-  talk(fact || `${progress()} ${TIPS[run.tips++ % TIPS.length]}`);
-}
-function unlockVoice() {           // iPhones only allow speech that began with a tap
-  if (!coachOn || !window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(' ');
-  u.volume = 0;
-  speechSynthesis.speak(u);
-}
-function voice() {
-  const v = speechSynthesis.getVoices().filter(x => /^en/i.test(x.lang));
-  return v.find(x => /premium|enhanced|natural/i.test(x.name)) || v.find(x => /samantha|google us english/i.test(x.name)) || v.find(x => x.default) || v[0];
-}
-function talk(text) {
-  if (!coachOn) return;
-  $('say').textContent = text;
-  if (!window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(text), v = voice(), p = run.player;
-  u.lang = 'en-US';
-  if (v) { u.voice = v; u.lang = v.lang; }
-  let back;
-  const restore = () => { clearTimeout(back); if (run?.player === p) p?.setVolume?.(100); };
-  u.onstart = () => p?.setVolume?.(25);    // iPhones ignore this and mix both sounds
-  u.onend = u.onerror = restore;
-  back = setTimeout(restore, 45000);
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
-}
+let soundOn = store.get('sound', true);
 function applySound() { soundOn ? run.player?.unMute?.() : run.player?.mute?.(); }
 function drawToggles() {
-  $('coach').textContent = `Coach ${coachOn ? 'on' : 'off'}`; $('coach').setAttribute('aria-pressed', coachOn);
   $('sound').textContent = `Sound ${soundOn ? 'on' : 'off'}`; $('sound').setAttribute('aria-pressed', soundOn);
 }
 drawToggles();
@@ -346,7 +264,6 @@ $('slower').onclick = () => setSpeed(-1);
 $('faster').onclick = () => setSpeed(1);
 $('feelsSlow').onclick = () => scenery(1 / 1.1);
 $('feelsFast').onclick = () => scenery(1.1);
-$('coach').onclick = () => { coachOn = !coachOn; store.set('coach', coachOn); drawToggles(); if (coachOn) unlockVoice(); else { window.speechSynthesis?.cancel(); $('say').textContent = ''; } };
 $('sound').onclick = () => { soundOn = !soundOn; store.set('sound', soundOn); drawToggles(); applySound(); };
 $('end').onclick = endRun;
 $('done').onclick = () => $('summary').close();
@@ -361,7 +278,6 @@ function leave() {
   run = null;
   clearInterval(r.timer);
   clearTimeout(r.wait);
-  window.speechSynthesis?.cancel();
   r.lock?.release();
   r.player?.destroy?.();
   $('stage').replaceChildren();
@@ -369,11 +285,12 @@ function leave() {
   $('library').hidden = false;
 }
 function endRun() {
-  const { seconds, km, video } = run;
+  const { seconds, km, video, stalls, stalled } = run;
   leave();
   if (seconds < 5) return;
   const where = video.place ? ` in ${video.place}` : '';
-  $('sumtext').textContent = `${toUser(km).toFixed(2)} ${units === 'mi' ? 'miles' : 'km'} in ${clock(seconds)}${where}.`;
+  $('sumtext').textContent = `${toUser(km).toFixed(2)} ${units === 'mi' ? 'miles' : 'km'} in ${clock(seconds)}${where}.`
+    + (stalls ? ` The video stopped to load ${stalls === 1 ? 'once' : `${stalls} times`}, ${Math.round(stalled)} seconds in all.` : '');
   $('summary').showModal();
 }
 
