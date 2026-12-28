@@ -386,6 +386,7 @@ async function addList(id, startAt) {
   lists = known ? lists.map(l => l === known ? list : l) : [list, ...lists];
   store.set('lists', lists);
   keepOrder();
+  prepareMix();
   openList(list);
 }
 // A few rows, and the whole list only when asked for.
@@ -485,14 +486,14 @@ function drawMusicName() {
   });
 }
 function setMusic(value) {
-  stopMusic();                      // keeps the place in a podcast before moving on
+  stopMusic(value.includes(':'));      // keeps the place in a podcast before moving on
   music = value;
   store.set('music', value);
-  if (run) startMusic(); else drawMusicName();
+  if (run) startMusic(); else { drawMusicName(); prepareMix(); }
 }
 function startMusic() {
-  stopMusic();
   const mix = mixId();
+  stopMusic(!!mix);
   $('mix').hidden = !mix;
   const pod = music === 'pod';
   $('next').hidden = !mix || videosInAll() < 2;
@@ -503,44 +504,79 @@ function startMusic() {
   if (mix) startMix(mix);
   else if (pod) startPodcast();
 }
-function stopMusic() {
+function stopMusic(keepMix = false) {
   savePlace();
   saveMixPlace();
   playing = null;
   audio.pause();
+  if (keepMix) return;                // the next YouTube video goes in the same player
   run?.mix?.destroy?.();
   if (run) run.mix = null;
+  dropSpare();
   $('mix').replaceChildren();
 }
-function startMix(id) {
-  const r = run, box = el('div');
-  r.mixAt = 0;
-  r.mixId = id;
-  r.mixBad = 0;
+/* A phone lets sound start only inside a tap, and a YouTube player takes seconds to load. So the player for the
+   chosen music is made ready on the first screen, and the tap that starts the run can start it too. */
+let spare = null;      // { id, start, player, ready }
+function newMix(id) {
+  const box = el('div'), mix = { id, start: mixStart(id), player: null, ready: false };
+  const mine = () => run && run.mix === mix.player;
   $('mix').replaceChildren(box);
-  drawPlaying();
   ytReady.then(() => {
-    if (run !== r || mixId() !== id || !box.isConnected) return;
-    r.mix = new YT.Player(box, {
+    if (!box.isConnected) return;
+    mix.player = new YT.Player(box, {
       width: '100%', height: '100%', videoId: id,
-      playerVars: { playsinline: 1, rel: 0, start: mixStart(id), origin: location.origin },
+      playerVars: { playsinline: 1, rel: 0, start: mix.start, origin: location.origin },
       events: {
         onStateChange: e => {
-          if (run !== r) return;
+          if (!mine()) return;
+          const r = run;
           drawPlaying();
-          if (e.data === PLAYING) { r.mixAt = Date.now(); r.mixBad = 0; if (!r.clashes) $('musicnote').textContent = ''; }
-          if (e.data === PAUSED && !r.asking && Date.now() - r.playedAt < 2500) clash();
+          if (e.data === PLAYING) { r.mixAt = Date.now(); r.mixBad = 0; if (!r.clashes) $('musicnote').textContent = ''; if (r.held) release(); }
+          if (e.data === PAUSED && !r.asking && !r.held) {
+            if (Date.now() - r.playedAt < 2500) clash(); else holdSoon(() => r.mix?.getPlayerState() === PAUSED);
+          }
           if (e.data === ENDED) { forgetPlace(r.mixId); nextVideo(); }
         },
-        onReady: () => { if (run === r && r.wantMix) toggleMix(); },
+        onReady: () => { mix.ready = true; if (mine() && !run.held && !run.asking) playMix(); },
         onError: () => {
-          if (run !== r) return;
-          if (++r.mixBad < Math.min(10, videosInAll())) { nextVideo(); return; }     // removed, or not allowed outside YouTube
+          if (!mine()) return;
+          if (++run.mixBad < Math.min(10, videosInAll())) { nextVideo(); return; }     // removed, or not allowed outside YouTube
           $('musicnote').textContent = 'YouTube could not play this music. Choose another.';
         },
       },
     });
+    if (run && run.waiting === mix) { run.mix = mix.player; run.waiting = null; }
   });
+  return mix;
+}
+function dropSpare() {
+  spare?.player?.destroy?.();
+  spare = null;
+}
+function prepareMix() {
+  const id = mixId();
+  if (run || (spare && spare.id === id && spare.start === mixStart(id))) return;
+  dropSpare();
+  $('mix').replaceChildren();
+  if (id) spare = newMix(id);
+}
+function startMix(id) {
+  const r = run;
+  r.mixAt = 0;
+  r.mixId = id;
+  r.mixBad = 0;
+  if (r.mix?.loadVideoById) {
+    r.mix.loadVideoById({ videoId: id, startSeconds: mixStart(id) });
+    return;
+  }
+  r.mix?.destroy?.();
+  r.mix = null;
+  const mix = spare && spare.id === id && spare.start === mixStart(id) ? spare : (dropSpare(), newMix(id));
+  spare = null;
+  if (!mix.player) { r.waiting = mix; return; }      // it starts as soon as it is ready
+  r.mix = mix.player;
+  if (mix.ready) playMix();
 }
 const mixStart = id => Math.max(0, Math.floor(places[id]?.at || 0) - 5);
 function forgetPlace(id) {
@@ -577,17 +613,42 @@ function nextVideo() {
 // The bar's button drives the YouTube player at the bottom of the panel. YouTube needs that player to stay on
 // the page at 200 pixels or more, and a phone may want the first tap to be on the player itself.
 const mixPlaying = () => [PLAYING, BUFFERING].includes(run?.mix?.getPlayerState?.());
-function toggleMix() {
+function playMix() {
   const r = run, m = r.mix;
-  if (!m?.playVideo) { r.wantMix = !r.wantMix; return; }
+  if (!m?.playVideo) { r.wantMix = true; return; }
   r.wantMix = false;
-  if (mixPlaying()) { m.pauseVideo(); return; }
+  if (mixPlaying()) return;
   m.playVideo();
   setTimeout(() => {
     if (run !== r || r.mix !== m || mixPlaying() || r.mixAt) return;
     $('musicnote').textContent = 'Your phone wants the first tap on the music video below. After that, the button here works.';
     $('mix').scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, 2500);
+}
+/* The run's video and what you listen to pause and play together, whichever of them is touched.
+   A pause waits a moment first: at the end of a video YouTube pauses for an instant, and when the phone
+   is locked it pauses the video by itself, which should not stop a podcast. */
+function hold() {
+  const r = run;
+  if (!r || r.held || r.asking) return;
+  r.held = true;
+  r.wantMix = false;
+  r.player?.pauseVideo?.();
+  r.mix?.pauseVideo?.();
+  audio.pause();
+  draw();
+}
+function holdSoon(stillPaused) {
+  const r = run;
+  if (!r || r.held || r.asking) return;
+  setTimeout(() => { if (run === r && !document.hidden && stillPaused()) hold(); }, 250);
+}
+function release() {
+  const r = run;
+  r.held = false;
+  if (![PLAYING, BUFFERING].includes(r.state)) r.player?.playVideo?.();
+  if (youTube()) playMix(); else if (music === 'pod' && playing && audio.paused) audio.play().catch(() => {});
+  draw();
 }
 // Some phones pause one video when another starts. Try once more, then say so.
 function clash() {
@@ -811,8 +872,8 @@ $('back15').onclick = () => skip(-15);
 $('podrate').value = podRate;
 $('podrate').onchange = e => { podRate = +e.target.value; store.set('podRate', podRate); if (music === 'pod') audio.defaultPlaybackRate = audio.playbackRate = podRate; };
 
-audio.onplay = drawPlaying;
-audio.onpause = () => { savePlace(); drawPlaying(); };
+audio.onplay = () => { drawPlaying(); if (run?.held) release(); };
+audio.onpause = () => { savePlace(); drawPlaying(); if (music === 'pod' && playing) holdSoon(() => playing && audio.paused && !audio.ended); };
 audio.onended = () => {
   if (!run) return;
   if (!playing) return;
@@ -830,10 +891,9 @@ audio.onerror = () => {
   drawPlaying();
 };
 $('playpause').onclick = () => {
-  if (youTube()) { toggleMix(); return; }
-  if (!audio.paused) { audio.pause(); return; }
-  if (music === 'pod' && !playing) { $('musicnote').textContent = ''; if (heard[episode.id]?.done) delete heard[episode.id]; startPodcast(); return; }
-  audio.play().catch(() => {});
+  if (youTube() ? mixPlaying() : !audio.paused) { hold(); return; }
+  if (music === 'pod' && !playing) { $('musicnote').textContent = ''; if (heard[episode.id]?.done) delete heard[episode.id]; startPodcast(); }
+  release();
 };
 $('next').onclick = nextVideo;
 function addMix({ id, title, mins = 0 }) {
@@ -867,10 +927,10 @@ const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math
 function startRun(video, from) {
   const r = run = {
     video, at: from?.at || Date.now(), savedAt: 0, kmh: store.get('kmh', 8), seconds: from?.seconds || 0, km: from?.km || 0,
-    pos: from?.pos || 0, of: from?.of || 0, asking: false, last: 0, state: -1, started: false,
+    pos: from?.pos || 0, of: from?.of || 0, asking: false, held: false, last: 0, state: -1, started: false,
     filmed: filmedAt(video), goal: from ? from.goal : readGoal(),
     player: null, stepsOnly: false, timer: 0, lock: null, asked: 0, sent: 0, sentAt: 0, stalls: 0, stalled: 0,
-    mix: null, mixAt: 0, wantMix: false, playedAt: 0, clashes: 0,
+    mix: null, waiting: null, mixAt: 0, wantMix: false, playedAt: 0, clashes: 0,
   };
   if (RUNS.includes(video)) store.set('last', video.id);
   navigator.storage?.persist?.();     // asks the browser to keep what we save
@@ -902,10 +962,14 @@ function startRun(video, from) {
 function onState(state) {
   if (state === BUFFERING && run.started && run.state === PLAYING) run.stalls++;
   run.state = state;
-  if (state === PAUSED && !run.asking && Date.now() - run.mixAt < 2500 && clash()) run.player.playVideo();
+  if (state === PAUSED && !run.asking && !run.held) {
+    if (Date.now() - run.mixAt < 2500 && clash()) run.player.playVideo(); else holdSoon(() => run.state === PAUSED);
+  }
   if (state === PLAYING) {
     run.playedAt = Date.now();
+    const first = !run.started;
     run.started = true;
+    if (run.held) release(); else if (first && youTube()) playMix();
     applyRate();
   }
   if (state === ENDED) askEnd(true);
@@ -936,7 +1000,8 @@ function draw() {
   $('unit').textContent = units === 'mi' ? 'mph' : 'km/h';
   $('time').textContent = clock(run.seconds);
   $('dist').textContent = `${toUser(run.km).toFixed(2)} ${u}`;
-  if (run.started) {
+  if (run.held) $('hint').textContent = 'Paused. Play either one to go on.';
+  else if (run.started) {
     const g = run.goal, left = g && (g.km ? g.km - run.km : g.minutes * 60 - run.seconds);
     $('hint').textContent = !g ? '' : left <= 0 ? `${g.label} done. Keep going, or press End.` : g.km ? `${toUser(left).toFixed(2)} ${u} to go` : `${clock(left)} to go`;
   }
@@ -1209,6 +1274,7 @@ function leave() {
   $('run').hidden = true;
   $('library').hidden = false;
   drawList();
+  prepareMix();
 }
 // End stops everything and asks: finish it later, or done? At the end of the video there is nothing left to finish.
 function askEnd(over = false) {
@@ -1216,7 +1282,6 @@ function askEnd(over = false) {
   if (r.asking) return;
   if (r.seconds < 5) { leave(); return; }
   r.asking = true;
-  r.listening = youTube() ? mixPlaying() : !audio.paused;
   saveRun(!over);
   audio.pause();
   r.mix?.pauseVideo?.();
@@ -1235,8 +1300,7 @@ function keepRunning() {
   $('summary').close();
   r.asking = false;
   r.last = Date.now();
-  r.player?.playVideo?.();
-  if (r.listening) { if (r.mix) r.mix.playVideo?.(); else audio.play().catch(() => {}); }
+  release();
 }
 function endRun(paused) {
   saveRun(paused);
@@ -1246,6 +1310,7 @@ function endRun(paused) {
 }
 
 show(RUNS, '');
+prepareMix();
 
 /* ---------- on the Home Screen ---------- */
 const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
