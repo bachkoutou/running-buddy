@@ -220,11 +220,9 @@ document.head.append(el('script', { src: 'https://www.youtube.com/iframe_api' })
 let run = null;
 
 /* ---------- listening: music or a podcast, in a second, separate player, so it never follows the pace ---------- */
-// '' is off, 'all' or a style plays our own tracks, 'yt:<id>' plays a YouTube video, 'pl:<id>' a YouTube playlist, 'pod' the chosen podcast episode.
+// '' is off, 'yt:<id>' plays a YouTube video, 'pl:<id>' a YouTube playlist, 'pod' the chosen podcast episode.
 let music = store.get('music', '');
-let tempo = store.get('tempo', 170);
 const audio = new Audio();
-let queue = [], track = null, failed = 0;
 
 let myMusic = store.get('myMusic', store.get('ownMix', '') ? [{ id: store.get('ownMix', ''), title: '' }] : []);   // YouTube videos added by hand: { id, title, mins }
 const mixTitle = m => m.title || 'YouTube link';
@@ -237,7 +235,7 @@ function mixId() {
   const list = listOf(music);
   return list ? list.videos[list.at].id : music.startsWith('yt:') ? music.slice(3) : '';
 }
-if (music.startsWith('pl:') && !listOf(music)) music = '';
+if (music !== 'pod' && !music.startsWith('yt:') && !listOf(music)) music = '';
 if (music.startsWith('yt:') && !myMusic.some(m => m.id === mixId())) myMusic = [{ id: mixId(), title: '' }, ...myMusic];     // it was one of our old suggestions
 const videoName = (list, i) => list.videos[i].title || `Video ${i + 1}`;
 
@@ -250,7 +248,6 @@ function musicChoices() {
       ...myMusic.map(m => ['yt:' + m.id, mixTitle(m), place(m)]),
     ]],
     ['No music here', [['', 'Off', 'Or use your own music app']]],
-    ['Tracks in this app', [['all', 'All tracks, shuffled', ''], ['rock', 'Rock', ''], ['electronic', 'Electronic', ''], ['upbeat', 'Upbeat', '']]],
   ];
 }
 function musicRow(value, name, note, pick = () => setMusic(value)) {
@@ -261,7 +258,7 @@ function musicRow(value, name, note, pick = () => setMusic(value)) {
 }
 function drawMusicChoices() {
   musicAsk++;
-  $('mixnote').textContent = '';
+  $('mixnote').textContent = lists.length + myMusic.length ? '' : 'Paste a link from YouTube to add your music. It stays here for your next runs.';
   $('findmusic').hidden = true;
   $('musiclist').replaceChildren(...musicChoices().flatMap(([label, rows]) => group(label, rows.map(([value, name, note]) => {
     const row = musicRow(value, name, note);
@@ -403,8 +400,7 @@ function musicName() {
   return ['Music', ''];
 }
 function drawMusicName() {
-  let [name, note] = musicName();
-  if (track) [name, note] = [track.title, `${name}, ${tempo} BPM`];
+  const [name, note] = musicName();
   document.querySelectorAll('.musicbar').forEach(bar => {
     bar.querySelector('b').textContent = name;
     bar.querySelector('small').textContent = note;
@@ -421,22 +417,19 @@ function startMusic() {
   const mix = mixId();
   $('mix').hidden = !mix;
   const pod = music === 'pod';
-  $('temporow').hidden = !music || !!mix || pod;
-  $('next').hidden = !music || pod || (!!mix && !listOf(music));
+  $('next').hidden = !listOf(music);
   $('podrow').hidden = $('ahead').hidden = !pod;
   $('playpause').hidden = !music;
   $('musicnote').textContent = '';
-  drawTrack();
+  drawPlaying();
   if (mix) startMix(mix);
   else if (pod) startPodcast();
-  else if (music) { queue = []; failed = 0; nextTrack(); }
 }
 function stopMusic() {
   savePlace();
   saveMixPlace();
   playing = null;
   audio.pause();
-  track = null;
   run?.mix?.destroy?.();
   if (run) run.mix = null;
   $('mix').replaceChildren();
@@ -447,7 +440,7 @@ function startMix(id) {
   r.mixId = id;
   r.mixBad = 0;
   $('mix').replaceChildren(box);
-  drawTrack();
+  drawPlaying();
   ytReady.then(() => {
     if (run !== r || mixId() !== id || !box.isConnected) return;
     r.mix = new YT.Player(box, {
@@ -456,7 +449,7 @@ function startMix(id) {
       events: {
         onStateChange: e => {
           if (run !== r) return;
-          drawTrack();
+          drawPlaying();
           if (e.data === PLAYING) { r.mixAt = Date.now(); r.mixBad = 0; if (!r.clashes) $('musicnote').textContent = ''; }
           if (e.data === PAUSED && !r.asking && Date.now() - r.playedAt < 2500) clash();
           if (e.data === ENDED) { forgetPlace(r.mixId); if (listOf(music)) nextVideo(); else r.mix.playVideo(); }
@@ -494,7 +487,7 @@ function nextVideo() {
   store.set('lists', lists);
   run.mixId = mixId();
   run.mix?.loadVideoById?.({ videoId: run.mixId, startSeconds: mixStart(run.mixId) });
-  drawTrack();
+  drawPlaying();
 }
 // The bar's button drives the YouTube player at the bottom of the panel. YouTube needs that player to stay on
 // the page at 200 pixels or more, and a phone may want the first tap to be on the player itself.
@@ -514,25 +507,10 @@ function toggleMix() {
 // Some phones pause one video when another starts. Try once more, then say so.
 function clash() {
   run.clashes = (run.clashes || 0) + 1;
-  if (run.clashes > 1) $('musicnote').textContent = 'Your phone seems to stop one video when the other plays. Choose one of the tracks in this app instead.';
+  if (run.clashes > 1) $('musicnote').textContent = 'Your phone seems to stop one video when the other plays. Try a podcast, or your own music app.';
   return run.clashes === 1;
 }
-function nextTrack() {
-  const pool = TRACKS.filter(t => music === 'all' || t.style === music);
-  if (!queue.length) queue = pool.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-  if (queue[0] === track && queue.length > 1) queue.push(queue.shift());
-  track = queue.shift();
-  audio.src = track.src;
-  setTempo();
-  audio.play().catch(() => drawTrack());
-  drawTrack();
-}
-function setTempo() {
-  if (!track) return;
-  audio.preservesPitch = true;
-  audio.defaultPlaybackRate = audio.playbackRate = tempo / track.bpm;
-}
-function drawTrack() {
+function drawPlaying() {
   const on = youTube() ? mixPlaying() : !audio.paused;
   $('playpause').classList.toggle('paused', !on);
   $('playpause').setAttribute('aria-label', on ? 'Pause' : 'Play');
@@ -577,7 +555,6 @@ function chooseEpisode(e) {
 function startPodcast() {
   const e = episode, h = heard[e.id];
   if (h?.done) { goOn(e); return; }
-  failed = 0;
   audio.src = e.url;
   audio.preservesPitch = true;
   audio.defaultPlaybackRate = audio.playbackRate = podRate;
@@ -588,8 +565,8 @@ function startPodcast() {
     if (from) audio.currentTime = from;
     playing = e;
   };
-  audio.play().catch(() => drawTrack());
-  drawTrack();
+  audio.play().catch(() => drawPlaying());
+  drawPlaying();
 }
 // The next newer episode of the same series not heard yet, or else an older one.
 function nextOf(episodes, after) {
@@ -609,7 +586,7 @@ async function goOn(after) {
   }
   if (!still()) return;
   $('musicnote').textContent = next ? '' : reached ? 'This episode is finished. Tap its name to choose another.' : 'Could not find the next episode. Tap the name to choose one.';
-  if (!next) { drawTrack(); return; }
+  if (!next) { drawPlaying(); return; }
   episode = next;
   store.set('episode', next);
   startPodcast();
@@ -749,12 +726,10 @@ $('back15').onclick = () => skip(-15);
 $('podrate').value = podRate;
 $('podrate').onchange = e => { podRate = +e.target.value; store.set('podRate', podRate); if (music === 'pod') audio.defaultPlaybackRate = audio.playbackRate = podRate; };
 
-audio.onplay = drawTrack;
-audio.onpause = () => { savePlace(); drawTrack(); };
-audio.onplaying = () => { failed = 0; };
+audio.onplay = drawPlaying;
+audio.onpause = () => { savePlace(); drawPlaying(); };
 audio.onended = () => {
   if (!run) return;
-  if (track) { nextTrack(); return; }
   if (!playing) return;
   savePlace(true);
   const ended = playing;
@@ -762,10 +737,12 @@ audio.onended = () => {
   goOn(ended);
 };
 audio.onerror = () => {
-  if (!run) return;
-  if (music === 'pod') { savePlace(); playing = null; audio.pause(); $('musicnote').textContent = 'This episode could not load. Press play to try again, or choose another.'; drawTrack(); return; }
-  if (!track) return;
-  if (++failed < 3) nextTrack(); else $('musicnote').textContent = 'The music could not load. Check your connection.';
+  if (!run || music !== 'pod') return;
+  savePlace();
+  playing = null;
+  audio.pause();
+  $('musicnote').textContent = 'This episode could not load. Press play to try again, or choose another.';
+  drawPlaying();
 };
 $('playpause').onclick = () => {
   if (youTube()) { toggleMix(); return; }
@@ -773,9 +750,7 @@ $('playpause').onclick = () => {
   if (music === 'pod' && !playing) { $('musicnote').textContent = ''; if (heard[episode.id]?.done) delete heard[episode.id]; startPodcast(); return; }
   audio.play().catch(() => {});
 };
-$('next').onclick = () => { if (listOf(music)) nextVideo(); else nextTrack(); };
-$('tempo').value = tempo;
-$('tempo').onchange = e => { tempo = +e.target.value; store.set('tempo', tempo); setTempo(); drawTrack(); };
+$('next').onclick = nextVideo;
 function addMix({ id, title, mins = 0 }) {
   const known = myMusic.some(m => m.id === id);
   if (!known) {
@@ -997,7 +972,7 @@ addEventListener('pagehide', saveRun);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); saveMixPlace(); } });
 
 /* ---------- backup ---------- */
-const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|tempo|ownMix|myMusic|lists|places|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
+const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|ownMix|myMusic|lists|places|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
 function backup() {
   const data = {};
   for (const k of Object.keys(localStorage)) if (k.startsWith('rb.') && COPIED.test(k.slice(3))) data[k.slice(3)] = store.get(k.slice(3), null);
