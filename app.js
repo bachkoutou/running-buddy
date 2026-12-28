@@ -520,3 +520,22 @@ function endRun() {
 }
 
 show(RUNS, '');
+
+/* ---------- on the Home Screen ---------- */
+const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+$('install').hidden = installed;
+
+// There is no reload button on the Home Screen, so look for a new version when the app is opened again.
+const VERSION = document.querySelector('script[src^="app.js"]').getAttribute('src');
+let checked = Date.now();
+async function update() {
+  if (run || document.hidden || Date.now() - checked < 60000) return;
+  checked = Date.now();
+  try {
+    const page = await (await fetch('./', { cache: 'reload' })).text();   // also refreshes the browser's own copy
+    const latest = /app\.js\?v=\d+/.exec(page)?.[0];
+    const busy = run || document.querySelector('dialog[open]') || $('place').value;
+    if (latest && latest !== VERSION && !busy) location.reload();
+  } catch { /* offline: keep what we have */ }
+}
+document.addEventListener('visibilitychange', update);

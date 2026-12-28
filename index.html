@@ -8,10 +8,16 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0c1413">
 <meta name="apple-mobile-web-app-title" content="Running buddy">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="icon" type="image/png" href="icons/192.png">
 <link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -91,6 +97,10 @@
 <dialog id="settings" aria-label="Settings">
   <div class="sheet">
     <header><h2>Settings</h2><button class="round" id="closesettings" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <details id="install">
+      <summary>Add to your Home Screen</summary>
+      <p>Open this page in Safari. Tap the Share button (if you don’t see it, tap the three dots first), then Add to Home Screen. Keep Open as Web App turned on, and tap Add.</p>
+    </details>
     <label class="line">Units
       <select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select>
     </label>
@@ -126,8 +136,8 @@
   </div>
 </dialog>
 
-<script src="runs.js?v=5"></script>
-<script src="music.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="runs.js?v=6"></script>
+<script src="music.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

@@ -19,7 +19,7 @@ select{appearance:none;-webkit-appearance:none;field-sizing:content;max-width:10
 .main,#paste button,#needkey{background:var(--sun);color:var(--onsun);font-weight:700}
 
 /* First screen */
-#library{max-width:1320px;margin:auto;padding:max(14px,env(safe-area-inset-top)) 0 calc(104px + env(safe-area-inset-bottom))}
+#library{max-width:1320px;margin:auto;padding:max(14px,calc(env(safe-area-inset-top) + 4px)) 0 calc(104px + env(safe-area-inset-bottom))}
 #library>header{display:flex;justify-content:space-between;align-items:center;padding:0 var(--r) 0 var(--l)}
 h1{font-size:24px;font-weight:800;letter-spacing:-.02em}
 #gear{margin-right:-10px;background:none}
@@ -89,6 +89,7 @@ dialog::backdrop{background:#050a09b8}
 .sheet form p{margin-top:6px;color:var(--soft)}
 .sheet form p:empty{display:none}
 summary{font-weight:600;cursor:pointer;min-height:44px;padding:10px 0}
+#install p{color:var(--soft)}
 #keyhelp ol{padding-left:22px;margin:10px 0 0}
 #keyhelp li{margin:8px 0}
 .credit{color:var(--soft);font-size:14px}

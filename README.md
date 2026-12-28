@@ -9,3 +9,4 @@ Static page, no build step. `index.html`, `style.css`, `app.js`, and the starter
 - Run locally with `python3 -m http.server`; opening the file directly makes YouTube refuse to play (error 153).
 - Raise the `?v=` number in `index.html` when a script or stylesheet changes, so phones load the new one.
 - Music plays in its own player (`music.js`), so it stays at normal speed. The tracks in `music/` are by Kevin MacLeod (incompetech.com), CC BY 4.0, trimmed and evened out in volume.
+- It can be added to a phone's Home Screen (`manifest.webmanifest`, `icons/`). Opened from there, it checks for a new `?v=` and reloads itself when no run is going.
