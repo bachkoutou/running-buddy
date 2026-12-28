@@ -215,58 +215,69 @@ document.head.append(el('script', { src: 'https://www.youtube.com/iframe_api' })
 
 let run = null;
 
-/* ---------- music: a second, separate player, so it never follows the pace ---------- */
-// '' is off, 'all' or a style plays our own tracks, 'yt:<id>' plays a YouTube mix.
+/* ---------- listening: music or a podcast, in a second, separate player, so it never follows the pace ---------- */
+// '' is off, 'all' or a style plays our own tracks, 'yt:<id>' plays a YouTube mix, 'pod' plays the chosen podcast episode.
 let music = store.get('music', 'yt:' + MIXES[0][1][0][0]);
 let tempo = store.get('tempo', 170);
 const audio = new Audio();
 let queue = [], track = null, failed = 0;
 
 function musicChoices() {
-  const option = (value, textContent) => el('option', { value, textContent });
-  const group = (label, items) => el('optgroup', { label }, ...items);
   const own = store.get('ownMix', '');
   const long = m => m < 100 ? `${m} min` : `${+(m / 60).toFixed(1)} h`;
   return [
-    ...(own ? [group('Your link', [option('yt:' + own, 'The YouTube link you added')])] : []),
-    ...MIXES.map(([label, mixes]) => group(label, mixes.map(([id, name, mins]) => option('yt:' + id, `${name} (${long(mins)})`)))),
-    group('Tracks in this app', [option('all', 'All tracks, shuffled'), option('rock', 'Rock'), option('electronic', 'Electronic'), option('upbeat', 'Upbeat')]),
-    group('No music here', [option('', 'Off, or use my own music app')]),
+    ['', [['', 'Off', 'Or use your own music app']]],
+    ...(own ? [['Your link', [['yt:' + own, 'The YouTube link you added', '']]]] : []),
+    ...MIXES.map(([label, mixes]) => [label, mixes.map(([id, name, mins]) => ['yt:' + id, name, long(mins)])]),
+    ['Tracks in this app', [['all', 'All tracks, shuffled', ''], ['rock', 'Rock', ''], ['electronic', 'Electronic', ''], ['upbeat', 'Upbeat', '']]],
   ];
 }
 function drawMusicChoices() {
-  for (const s of document.querySelectorAll('.pickMusic')) {
-    s.replaceChildren(...musicChoices());
-    s.value = music;
-    if (s.selectedIndex < 0) { music = 'all'; s.value = music; }
-  }
-  drawMusicName();
+  const row = ([value, name, note]) => {
+    const b = el('button', { type: 'button', className: 'pick' }, el('span', {}, el('b', { textContent: name }), el('small', { textContent: note })));
+    b.setAttribute('aria-pressed', music === value);
+    b.onclick = () => { setMusic(value); $('listening').close(); };
+    return b;
+  };
+  $('musiclist').replaceChildren(...musicChoices().flatMap(([label, rows]) => [...(label ? [el('h3', { textContent: label })] : []), ...rows.map(row)]));
+}
+function musicName() {
+  if (music === 'pod') return [episode.title, podNews()];
+  if (!music) return ['Nothing playing', 'Choose music or a podcast'];
+  for (const [label, rows] of musicChoices()) for (const [value, name] of rows) if (value === music) return [name, label];
+  return ['Music', ''];
 }
 function drawMusicName() {
-  const o = $('music').selectedOptions[0], off = !music;
+  let [name, note] = musicName();
+  if (track) [name, note] = [track.title, `${name}, ${tempo} BPM`];
   document.querySelectorAll('.musicbar').forEach(bar => {
-    bar.querySelector('b').textContent = off ? 'No music' : o.textContent.replace(/ \(.*\)$/, '');
-    bar.querySelector('small').textContent = off ? 'Use your own music app' : o.parentNode.label;
+    bar.querySelector('b').textContent = name;
+    bar.querySelector('small').textContent = note;
   });
 }
 function setMusic(value) {
+  stopMusic();                      // keeps the place in a podcast before moving on
   music = value;
   store.set('music', value);
-  document.querySelectorAll('.pickMusic').forEach(s => { s.value = value; });
-  drawMusicName();
-  if (run) startMusic();
+  if (run) startMusic(); else drawMusicName();
 }
 function startMusic() {
   stopMusic();
   const mix = music.startsWith('yt:') && music.slice(3);
   $('mix').hidden = !mix;
-  $('temporow').hidden = $('next').hidden = !music || !!mix;
+  const pod = music === 'pod';
+  $('temporow').hidden = $('next').hidden = !music || !!mix || pod;
+  $('podrow').hidden = $('ahead').hidden = !pod;
   $('playpause').hidden = !music;
   $('musicnote').textContent = '';
+  drawTrack();
   if (mix) startMix(mix);
+  else if (pod) startPodcast();
   else if (music) { queue = []; failed = 0; nextTrack(); }
 }
 function stopMusic() {
+  savePlace();
+  playing = null;
   audio.pause();
   track = null;
   run?.mix?.destroy?.();
@@ -334,50 +345,261 @@ function setTempo() {
   audio.defaultPlaybackRate = audio.playbackRate = tempo / track.bpm;
 }
 function drawTrack() {
-  const playing = music.startsWith('yt:') ? mixPlaying() : !audio.paused;
-  $('playpause').classList.toggle('paused', !playing);
-  $('playpause').setAttribute('aria-label', playing ? 'Pause music' : 'Play music');
-  if (track) {
-    $('nowbar').querySelector('b').textContent = track.title;
-    $('nowbar').querySelector('small').textContent = `${$('musicnow').selectedOptions[0].textContent}, ${tempo} BPM`;
+  const on = music.startsWith('yt:') ? mixPlaying() : !audio.paused;
+  $('playpause').classList.toggle('paused', !on);
+  $('playpause').setAttribute('aria-label', on ? 'Pause' : 'Play');
+  drawMusicName();
+}
+
+/* ---------- podcasts ---------- */
+// `heard` keeps the place in each episode: { episode, at: seconds, of: seconds, when, done }. `episode` is the chosen one.
+let heard = store.get('heard', {});
+let shows = store.get('shows', []);
+let episode = store.get('episode', null);
+let podRate = store.get('podRate', 1);
+let playing = null;      // the episode loaded in the player, once its place is found again
+if (music === 'pod' && !episode) music = '';
+
+const minutesOf = s => `${Math.max(1, Math.round(s / 60))} min`;
+const inProgress = () => Object.values(heard).filter(h => !h.done && h.at > 20).sort((a, b) => b.when - a.when);
+function podState(e) {
+  const h = heard[e.id];
+  if (h?.done) return 'Finished';
+  if (h?.at > 20 && h.of) return `${minutesOf(h.of - h.at)} left`;
+  return e.mins ? `${e.mins} min` : '';
+}
+const podNews = () => [podState(episode), episode.show].filter(Boolean).join(' · ');
+
+function savePlace(done = false) {
+  if (!playing) return;
+  const of = isFinite(audio.duration) ? audio.duration : 0;
+  done ||= of > 120 && of - audio.currentTime < 30;     // only the closing credits were left
+  heard[playing.id] = { episode: playing, at: done ? 0 : audio.currentTime, of, when: Date.now(), done };
+  const all = Object.values(heard);
+  if (all.length > 300) delete heard[all.sort((a, b) => a.when - b.when)[0].episode.id];
+  store.set('heard', heard);
+}
+function chooseEpisode(e) {
+  if (heard[e.id]?.done) delete heard[e.id];      // chosen again: from the start
+  stopMusic();
+  episode = e;
+  store.set('episode', e);
+  setMusic('pod');
+}
+function startPodcast() {
+  const e = episode, h = heard[e.id];
+  if (h?.done) { goOn(e); return; }
+  failed = 0;
+  audio.src = e.url;
+  audio.preservesPitch = true;
+  audio.defaultPlaybackRate = audio.playbackRate = podRate;
+  const from = Math.max(0, (h?.at || 0) - 5);      // a few seconds back, to pick up the thread
+  audio.onloadedmetadata = () => {
+    audio.onloadedmetadata = null;
+    if (music !== 'pod' || episode !== e) return;
+    if (from) audio.currentTime = from;
+    playing = e;
+  };
+  audio.play().catch(() => drawTrack());
+  drawTrack();
+}
+// After an episode: the next newer one of the same series not heard yet, or else an older one.
+async function goOn(after) {
+  const r = run;
+  const still = () => run === r && r && music === 'pod' && episode === after;
+  let next = null, reached = true;
+  if (after.showId) {
+    $('musicnote').textContent = 'Finding the next episode…';
+    try {
+      const { episodes } = await readShow(after.showId);
+      const i = episodes.findIndex(e => e.id === after.id);
+      if (i >= 0) next = [...episodes.slice(0, i).reverse(), ...episodes.slice(i + 1)].find(e => !heard[e.id]?.done);
+    } catch { reached = false; }
+  }
+  if (!still()) return;
+  $('musicnote').textContent = next ? '' : reached ? 'This episode is finished. Tap its name to choose another.' : 'Could not find the next episode. Tap the name to choose one.';
+  if (!next) { drawTrack(); return; }
+  episode = next;
+  store.set('episode', next);
+  startPodcast();
+}
+function skip(seconds) {
+  if (!playing) return;
+  audio.currentTime = clamp(audio.currentTime + seconds, 0, Math.max(0, (audio.duration || Infinity) - 1));
+}
+let savedAt = 0;
+audio.ontimeupdate = () => {
+  if (!playing || Date.now() - savedAt < 5000) return;
+  savedAt = Date.now();
+  savePlace();
+  drawMusicName();
+};
+addEventListener('pagehide', () => savePlace());
+
+/* ---------- the Listen sheet ---------- */
+let podAsk = 0;
+function openListen() {
+  drawMusicChoices();
+  $('podterm').value = '';
+  showTab(music === 'pod' ? 'pod' : store.get('tab', 'music'));
+  drawPodcasts();
+  $('listening').showModal();
+}
+function showTab(name) {
+  store.set('tab', name);
+  for (const [tab, pane] of [['music', 'musicpane'], ['pod', 'podpane']]) {
+    $('tab' + tab).setAttribute('aria-selected', tab === name);
+    $(pane).hidden = tab !== name;
   }
 }
-audio.onplay = audio.onpause = drawTrack;
+function cover(src) {
+  const box = el('span', { className: 'cover' });
+  if (src) {
+    const img = el('img', { alt: '', loading: 'lazy', src });
+    img.onerror = () => img.remove();
+    box.append(img);
+  }
+  return box;
+}
+function episodeRow(e, inShow) {
+  const day = inShow && e.date && new Date(e.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const b = el('button', { type: 'button', className: 'pick' }, ...(inShow ? [] : [cover(e.art)]), el('span', {},
+    el('b', { textContent: e.title }), el('small', { textContent: [podState(e), inShow ? day : e.show].filter(Boolean).join(' · ') })));
+  b.setAttribute('aria-pressed', music === 'pod' && episode.id === e.id);
+  b.onclick = () => { chooseEpisode(e); $('listening').close(); };
+  return b;
+}
+function showRow(s) {
+  const b = el('button', { type: 'button', className: 'pick' }, cover(s.art), el('span', {}, el('b', { textContent: s.name }), el('small', { textContent: s.by })));
+  b.onclick = () => openShow(s.id);
+  return b;
+}
+const group = (label, rows) => rows.length ? [el('h3', { textContent: label }), ...rows] : [];
+function drawPodcasts() {
+  podAsk++;
+  $('podnote').textContent = '';
+  const title = run?.video.title || '';
+  const here = SUGGESTED.filter(e => e.about?.test(title));
+  $('podlist').replaceChildren(
+    ...group('Continue listening', inProgress().slice(0, 4).map(h => episodeRow(h.episode))),
+    ...group('About this place', here.map(e => episodeRow(e))),
+    ...group('My podcasts', shows.map(showRow)),
+    ...group('Suggested', SUGGESTED.filter(e => !here.includes(e)).map(e => episodeRow(e))),
+  );
+}
+const podProblem = () => navigator.onLine === false ? 'You are offline.' : 'Podcast search is not answering. Try again in a minute.';
+async function openShow(id, episodeId) {
+  const ask = ++podAsk;
+  $('podnote').textContent = 'Loading…';
+  let found;
+  try { found = await readShow(id); } catch { if (ask === podAsk) $('podnote').textContent = podProblem(); return; }
+  if (ask !== podAsk) return;
+  const { show, episodes } = found;
+  $('podnote').textContent = !show ? 'This podcast was not found.' : episodes.length ? '' : 'This podcast has no episodes to play here.';
+  if (!show) return;
+  const add = el('button', { type: 'button', className: 'add' });
+  const drawAdd = () => {
+    const mine = shows.some(s => s.id === show.id);
+    add.textContent = mine ? 'Added' : 'Add';
+    add.setAttribute('aria-pressed', mine);
+    add.setAttribute('aria-label', mine ? 'Remove from my podcasts' : 'Add to my podcasts');
+  };
+  add.onclick = () => {
+    shows = shows.some(s => s.id === show.id) ? shows.filter(s => s.id !== show.id) : [show, ...shows];
+    store.set('shows', shows);
+    drawAdd();
+  };
+  drawAdd();
+  const back = el('button', { type: 'button', className: 'all', textContent: '‹ All podcasts' });
+  back.onclick = () => { $('podterm').value = ''; drawPodcasts(); };
+  const linked = episodes.filter(e => e.id === episodeId);
+  $('podlist').replaceChildren(back,
+    el('div', { className: 'show' }, cover(show.art), el('span', {}, el('b', { textContent: show.name }), el('small', { textContent: show.by })), add),
+    ...group('From your link', linked.map(e => episodeRow(e, true))),
+    ...group('Continue', inProgress().filter(h => h.episode.showId === show.id).slice(0, 1).map(h => episodeRow(h.episode, true))),
+    ...group('Episodes', episodes.map(e => episodeRow(e, true))));
+  $('listening').scrollTop = 0;
+}
+async function searchPodcasts(text) {
+  if (!text) { drawPodcasts(); return; }
+  const link = readLink(text);
+  if (videoId(text) && link) { addMix(videoId(text)); $('listening').close(); return; }
+  if (link?.showId) { openShow(link.showId, link.episodeId); return; }
+  if (link?.episode) { podAsk++; $('podnote').textContent = ''; $('podlist').replaceChildren(...group('From your link', [episodeRow(link.episode)])); return; }
+  if (link) { podAsk++; $('podnote').textContent = 'That link can’t be played here. Search the podcast’s name instead, or paste its Apple Podcasts link.'; return; }
+  const ask = ++podAsk;
+  $('podnote').textContent = 'Searching…';
+  let found;
+  try { found = await findPodcasts(text); } catch { if (ask === podAsk) $('podnote').textContent = podProblem(); return; }
+  if (ask !== podAsk) return;
+  $('podnote').textContent = found.shows.length + found.episodes.length ? '' : `Nothing found for “${text}”.`;
+  $('podlist').replaceChildren(...group('Podcasts', found.shows.map(showRow)), ...group('Episodes', found.episodes.map(e => episodeRow(e))));
+}
+$('listen').onclick = $('choose').onclick = openListen;
+$('closelisten').onclick = () => $('listening').close();
+$('tabmusic').onclick = () => showTab('music');
+$('tabpod').onclick = () => showTab('pod');
+$('podsearch').onsubmit = e => { e.preventDefault(); $('podterm').blur(); searchPodcasts($('podterm').value.trim()); };
+$('podterm').oninput = () => { if (!$('podterm').value) drawPodcasts(); };
+$('ahead').onclick = () => skip(30);
+$('back15').onclick = () => skip(-15);
+$('podrate').value = podRate;
+$('podrate').onchange = e => { podRate = +e.target.value; store.set('podRate', podRate); if (music === 'pod') audio.defaultPlaybackRate = audio.playbackRate = podRate; };
+
+audio.onplay = drawTrack;
+audio.onpause = () => { savePlace(); drawTrack(); };
 audio.onplaying = () => { failed = 0; };
-audio.onended = () => { if (run && track) nextTrack(); };
+audio.onended = () => {
+  if (!run) return;
+  if (track) { nextTrack(); return; }
+  if (!playing) return;
+  savePlace(true);
+  const ended = playing;
+  playing = null;
+  goOn(ended);
+};
 audio.onerror = () => {
-  if (!run || !track) return;
+  if (!run) return;
+  if (music === 'pod') { savePlace(); playing = null; audio.pause(); $('musicnote').textContent = 'This episode could not load. Press play to try again, or choose another.'; drawTrack(); return; }
+  if (!track) return;
   if (++failed < 3) nextTrack(); else $('musicnote').textContent = 'The music could not load. Check your connection.';
 };
-document.querySelectorAll('.pickMusic').forEach(s => { s.onchange = () => setMusic(s.value); });
-$('playpause').onclick = () => { if (music.startsWith('yt:')) toggleMix(); else if (audio.paused) audio.play().catch(() => {}); else audio.pause(); };
+$('playpause').onclick = () => {
+  if (music.startsWith('yt:')) { toggleMix(); return; }
+  if (!audio.paused) { audio.pause(); return; }
+  if (music === 'pod' && !playing) { $('musicnote').textContent = ''; if (heard[episode.id]?.done) delete heard[episode.id]; startPodcast(); return; }
+  audio.play().catch(() => {});
+};
 $('next').onclick = nextTrack;
 $('tempo').value = tempo;
 $('tempo').onchange = e => { tempo = +e.target.value; store.set('tempo', tempo); setTempo(); drawTrack(); };
+function addMix(id) {
+  store.set('ownMix', id);
+  setMusic('yt:' + id);
+}
 $('addmix').onsubmit = e => {
   e.preventDefault();
   const id = videoId($('mixlink').value);
-  $('mixnote').textContent = id ? 'Added. It plays on your next run.' : 'That is not a YouTube video link.';
+  $('mixnote').textContent = id ? '' : 'That is not a YouTube video link.';
   if (!id) return;
   $('mixlink').value = '';
-  store.set('ownMix', id);
-  music = 'yt:' + id;
-  store.set('music', music);
-  drawMusicChoices();
+  addMix(id);
+  $('listening').close();
 };
-drawMusicChoices();
+drawMusicName();
 const round = (n, step) => Math.round(n / step) * step;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 
 function startRun(video) {
   const r = run = {
-    video, kmh: store.get('kmh', 8), seconds: 0, km: 0, last: 0, state: -1, started: false,
+    video, at: Date.now(), savedAt: 0, kmh: store.get('kmh', 8), seconds: 0, km: 0, last: 0, state: -1, started: false,
     filmed: filmedAt(video), goal: readGoal(),
     player: null, stepsOnly: false, timer: 0, lock: null, asked: 0, sent: 0, sentAt: 0, stalls: 0, stalled: 0,
     mix: null, mixAt: 0, wantMix: false, playedAt: 0, clashes: 0,
   };
   if (RUNS.includes(video)) store.set('last', video.id);
+  navigator.storage?.persist?.();     // asks the browser to keep what we save
   $('library').hidden = true;
   $('run').hidden = false;
   $('panel').scrollTop = 0;
@@ -429,6 +651,7 @@ function tick() {
     run.seconds += dt;
     run.km += run.kmh * dt / 3600;
     if (run.state === BUFFERING) run.stalled += dt;
+    if (now - run.savedAt > 10000) { run.savedAt = now; saveRun(); }
   }
   draw();
 }
@@ -449,6 +672,50 @@ function draw() {
   const rate = run.player?.getPlaybackRate?.() || 1;
   $('rate').textContent = `${+rate.toFixed(2)}×`;
 }
+
+/* ---------- my runs ---------- */
+let runs = store.get('runs', []);      // newest first: { at, seconds, km, video, heard }
+// Saved while running too, so a closed app or an empty battery does not lose the run.
+function saveRun() {
+  const r = run;
+  if (!r || r.seconds < 5) return;
+  const { id, title, channel, kind, mins, km, frame, place } = r.video;
+  const entry = { at: r.at, seconds: Math.round(r.seconds), km: +r.km.toFixed(3), video: { id, title, channel, kind, mins, km, frame, place } };
+  runs = [entry, ...runs.filter(x => x.at !== r.at)];
+  store.set('runs', runs);
+}
+function drawRuns() {
+  const sum = list => [`${toUser(list.reduce((n, x) => n + x.km, 0)).toFixed(1)} ${units === 'mi' ? 'mi' : 'km'}`, `${list.length} ${list.length === 1 ? 'run' : 'runs'}`];
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7);
+  const month = new Date(now.getFullYear(), now.getMonth(), 1);
+  const total = (label, since) => {
+    const [far, many] = sum(runs.filter(x => x.at >= since));
+    return el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: far }), el('dd', { className: 'many', textContent: many }));
+  };
+  $('totals').replaceChildren(total('This week', +monday), total('This month', +month), total('All', 0));
+  $('runlist').replaceChildren(...runs.map(x => {
+    const day = new Date(x.at).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    const again = el('button', { type: 'button', className: 'pick' }, el('span', { className: 'cover wide' }, picture(x.video)), el('span', {},
+      el('b', { textContent: x.video.title }), el('small', { textContent: `${day} · ${toUser(x.km).toFixed(2)} ${units === 'mi' ? 'mi' : 'km'} · ${clock(x.seconds)}` })));
+    again.setAttribute('aria-label', `Run ${x.video.title} again`);
+    again.onclick = () => { $('history').close(); startRun(RUNS.find(v => v.id === x.video.id) || x.video); };
+    const remove = el('button', { type: 'button', className: 'remove', textContent: '✕' });
+    remove.setAttribute('aria-label', `Remove ${x.video.title}, ${day}`);
+    remove.onclick = () => {
+      if (!remove.dataset.sure) { remove.dataset.sure = '1'; remove.textContent = 'Remove?'; return; }
+      runs = runs.filter(y => y !== x);
+      store.set('runs', runs);
+      drawRuns();
+    };
+    return el('li', {}, again, remove);
+  }));
+  if (!runs.length) $('runlist').append(el('li', { className: 'none', textContent: 'Your runs will be listed here after you finish one.' }));
+}
+$('log').onclick = () => { drawRuns(); $('history').showModal(); };
+$('closehistory').onclick = () => $('history').close();
+addEventListener('pagehide', saveRun);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); } });
 
 function setSpeed(dir) {
   const step = units === 'mi' ? 0.5 * KM_PER_MI : 0.5;
@@ -523,7 +790,7 @@ $('sound').onclick = () => { soundOn = !soundOn; store.set('videoSound', soundOn
 $('end').onclick = endRun;
 $('done').onclick = () => $('summary').close();
 document.addEventListener('keydown', e => {
-  if (!run || e.metaKey || e.ctrlKey) return;
+  if (!run || e.metaKey || e.ctrlKey || document.querySelector('dialog[open]')) return;
   if (e.key === 'ArrowUp') { e.preventDefault(); setSpeed(1); }
   if (e.key === 'ArrowDown') { e.preventDefault(); setSpeed(-1); }
 });
@@ -542,11 +809,12 @@ function leave() {
   drawList();
 }
 function endRun() {
+  saveRun();
   const { seconds, km, video, stalls, stalled } = run;
   leave();
   if (seconds < 5) return;
   const where = video.place ? ` in ${video.place}` : '';
-  $('sumtext').textContent = `${toUser(km).toFixed(2)} ${units === 'mi' ? 'miles' : 'km'} in ${clock(seconds)}${where}.`
+  $('sumtext').textContent = `${toUser(km).toFixed(2)} ${units === 'mi' ? 'miles' : 'km'} in ${clock(seconds)}${where}. Saved in My runs.`
     + (stalls ? ` The video stopped to load ${stalls === 1 ? 'once' : `${stalls} times`}, ${Math.round(stalled)} seconds in all.` : '');
   $('summary').showModal();
 }
