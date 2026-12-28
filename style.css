@@ -145,11 +145,27 @@ h3{font-size:15px;font-weight:700;color:var(--soft);margin:20px 0 4px}
 .add{background:var(--sun);color:var(--onsun);border-radius:22px}
 .add[aria-pressed=true]{background:var(--lift);color:var(--ink)}
 #totals dd.many{font-size:14px;font-weight:500;color:var(--soft)}
-#runlist{list-style:none;padding:0}
-#runlist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-#runlist .pick{flex:1}
-.state{flex:0 0 100%;display:flex;align-items:center;justify-content:space-between;padding-left:96px;color:var(--soft);font-size:14px}
-.state button{font-size:14px;background:var(--lift);min-height:36px;border-radius:18px;padding:0 14px}
+h2:focus{outline:0}
+#totals{background:var(--ground);border-radius:18px;padding:14px 6px}
+#runlist h3{margin:8px 0 6px}
+#runlist .runrow~h3{margin-top:22px}
+#runlist .credit{margin-top:14px}
+.runrow{display:flex;align-items:center;margin-bottom:8px;border-radius:18px;background:var(--lift);overflow:hidden}
+.swipe{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.swipe::-webkit-scrollbar{display:none}
+.swipe .pick{flex:0 0 100%;scroll-snap-align:start;padding:10px;border-radius:18px;background:var(--lift)}
+.swipe .pick b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.swipe .pick span.go{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--sun);color:var(--onsun)}
+.go .i{width:20px;height:20px;fill:currentColor}
+.swipe .pick span.again{background:none;color:var(--ink);box-shadow:inset 0 0 0 1.5px #55655f}
+.pick .left{color:var(--sun);font-weight:600}
+.actions{flex:none;display:flex;scroll-snap-align:end}
+.actions button{border-radius:0;height:100%;padding:0 18px;font-weight:700}
+.toDone{background:#5fd39b;color:#04190e}
+.toLater{background:var(--sun);color:var(--onsun)}
+.delete{background:#d93a40;color:#fff}
+.more{background:none;font-size:20px;padding:0 14px}
+@media(pointer:coarse){.more{display:none}}
 #later,#done,#keepon{border-radius:24px;min-height:50px}
 #done:not(.main){background:var(--ink);color:var(--ground)}
 #keepon{background:none}

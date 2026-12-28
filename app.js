@@ -799,30 +799,42 @@ function drawRuns() {
     return el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: far }), el('dd', { className: 'many', textContent: many }));
   };
   $('totals').replaceChildren(total('This week', +monday), total('This month', +month), total('All', 0));
-  $('runlist').replaceChildren(...runs.map(x => {
-    const day = new Date(ranOn(x)).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-    const again = el('button', { type: 'button', className: 'pick' }, el('span', { className: 'cover wide' }, picture(x.video)), el('span', {},
-      el('b', { textContent: x.video.title }), el('small', { textContent: `${day} · ${ran(x)}` })));
-    again.setAttribute('aria-label', `${x.paused ? 'Resume' : 'Run again:'} ${x.video.title}`);
-    again.onclick = () => { $('history').close(); startRun(videoOf(x), x.paused ? x : undefined); };
-    const remove = el('button', { type: 'button', className: 'remove', textContent: '✕' });
-    remove.setAttribute('aria-label', `Remove ${x.video.title}, ${day}`);
-    remove.onclick = () => {
-      if (!remove.dataset.sure) { remove.dataset.sure = '1'; remove.textContent = 'Remove?'; return; }
-      runs = runs.filter(y => y !== x);
-      store.set('runs', runs);
-      drawRuns();
-    };
-    const row = el('li', {}, again, remove);
-    if (x.paused || videoLeft(x) > 60) {
-      const state = el('span', { textContent: x.paused ? 'To finish later' : 'Done' });
-      const change = el('button', { type: 'button', textContent: x.paused ? 'Mark as done' : 'Finish later' });
-      change.onclick = () => { setPaused(x, !x.paused); drawRuns(); };
-      row.append(el('div', { className: 'state' }, state, change));
-    }
-    return row;
-  }));
-  if (!runs.length) $('runlist').append(el('li', { className: 'none', textContent: 'Your runs will be listed here after you finish one.' }));
+  const waiting = runs.filter(x => x.paused), done = runs.filter(x => !x.paused);
+  $('runlist').replaceChildren(
+    ...group('To finish', waiting.map(runRow)),
+    ...group('Done', done.map(runRow)),
+    el('p', { className: 'credit', textContent: runs.length ? 'Swipe a run to the left to move or delete it.' : 'Your runs will be listed here after your first one.' }),
+  );
+}
+function dayName(when) {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const days = Math.ceil((midnight - when) / 864e5);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : new Date(when).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+// The row scrolls sideways inside its own box, so the swipe is the phone's own and needs no code.
+function runRow(x) {
+  const day = dayName(ranOn(x)), left = videoLeft(x), far = el('i');
+  far.style.width = `${x.of ? clamp(x.pos / x.of * 100, 2, 100) : 0}%`;
+  const open = el('button', { type: 'button', className: 'pick' },
+    el('span', { className: 'cover wide' }, picture(x.video), ...(x.paused ? [far] : [])),
+    el('span', {}, el('b', { textContent: x.video.title }), el('small', { textContent: `${day} · ${ran(x)}` }),
+      ...(x.paused && left ? [el('small', { className: 'left', textContent: `${minutesOf(left)} left` })] : [])),
+    el('span', { className: x.paused ? 'go' : 'go again', innerHTML: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 6v12l10-6z"/></svg>' }));
+  open.setAttribute('aria-label', `${x.paused ? 'Resume' : 'Run again:'} ${x.video.title}, ${day}`);
+  open.onclick = () => { $('history').close(); startRun(videoOf(x), x.paused ? x : undefined); };
+  const action = (className, textContent, act) => {
+    const b = el('button', { type: 'button', className, textContent });
+    b.onclick = () => { act(); drawRuns(); };
+    return b;
+  };
+  const row = el('div', { className: 'swipe' }, open, el('div', { className: 'actions' },
+    ...(x.paused ? [action('toDone', 'Done', () => setPaused(x, false))] : left > 60 ? [action('toLater', 'Finish later', () => setPaused(x, true))] : []),
+    action('delete', 'Delete', () => { runs = runs.filter(y => y !== x); store.set('runs', runs); })));
+  const more = el('button', { type: 'button', className: 'more', textContent: '⋯' });     // with a mouse there is no swipe
+  more.setAttribute('aria-label', `Move or delete ${x.video.title}`);
+  more.onclick = () => row.scrollTo({ left: row.scrollLeft > 20 ? 0 : 999, behavior: 'smooth' });
+  return el('div', { className: 'runrow' }, row, more);
 }
 $('log').onclick = () => { drawRuns(); $('history').showModal(); };
 $('history').addEventListener('close', () => { if (!run) drawList(); });

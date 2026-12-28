@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 
@@ -104,7 +104,7 @@
 
 <dialog id="listening" aria-label="Listen">
   <div class="sheet">
-    <header><h2>Listen</h2><button class="round" id="closelisten" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <header><h2 tabindex="-1" autofocus>Listen</h2><button class="round" id="closelisten" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
     <div class="tabs" role="tablist"><button type="button" role="tab" id="tabmusic" aria-controls="musicpane">Music</button><button type="button" role="tab" id="tabpod" aria-controls="podpane">Podcasts</button></div>
     <div id="musicpane" role="tabpanel" aria-labelledby="tabmusic">
       <form id="musicsearch" role="search"><input id="mixlink" type="search" placeholder="Search YouTube, or paste a link" aria-label="Your own music from YouTube" autocomplete="off" enterkeyhint="search"></form>
@@ -122,16 +122,16 @@
 
 <dialog id="history" aria-label="My runs">
   <div class="sheet">
-    <header><h2>My runs</h2><button class="round" id="closehistory" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <header><h2 tabindex="-1" autofocus>My runs</h2><button class="round" id="closehistory" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
     <dl id="totals"></dl>
-    <ul id="runlist"></ul>
+    <div id="runlist"></div>
     <p class="credit">Your runs and podcasts are saved on this device only. Deleting the app from your Home Screen, or clearing Safari’s data, erases them. Settings has an Export button to keep a copy.</p>
   </div>
 </dialog>
 
 <dialog id="settings" aria-label="Settings">
   <div class="sheet">
-    <header><h2>Settings</h2><button class="round" id="closesettings" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <header><h2 tabindex="-1" autofocus>Settings</h2><button class="round" id="closesettings" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
     <button type="button" class="openinstall" id="install">Add to your Home Screen</button>
     <label class="line">Units
       <select id="units"><option value="km">Kilometres</option><option value="mi">Miles</option></select>
@@ -164,7 +164,7 @@
 
 <dialog id="installing" aria-label="Add to your Home Screen">
   <div class="sheet">
-    <header><h2>Add to your Home Screen</h2><button class="round" id="closeinstall" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <header><h2 tabindex="-1" autofocus>Add to your Home Screen</h2><button class="round" id="closeinstall" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
     <p>It opens full screen from its own icon, like any app. It’s free, with nothing to download from a store.</p>
     <ol id="installsteps"></ol>
   </div>
@@ -172,7 +172,7 @@
 
 <dialog id="summary" aria-labelledby="sumtitle">
   <div class="sheet">
-    <h2 id="sumtitle"></h2>
+    <h2 tabindex="-1" autofocus id="sumtitle"></h2>
     <p id="sumtext"></p>
     <button class="main" id="later">Finish later</button>
     <button id="done">Done</button>
@@ -180,9 +180,9 @@
   </div>
 </dialog>
 
-<script src="runs.js?v=12"></script>
-<script src="music.js?v=12"></script>
-<script src="podcasts.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="runs.js?v=13"></script>
+<script src="music.js?v=13"></script>
+<script src="podcasts.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
