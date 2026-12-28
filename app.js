@@ -17,6 +17,7 @@ let searchNo = 0;
 /* ---------- library ---------- */
 function el(tag, props = {}, ...kids) {
   const e = Object.assign(document.createElement(tag), props);
+  if (tag === 'b') e.dir = 'auto';      // titles come in any language, also right to left
   e.append(...kids);
   return e;
 }
@@ -237,46 +238,107 @@ function mixId() {
 }
 if (music !== 'pod' && !music.startsWith('yt:') && !listOf(music)) music = '';
 if (music.startsWith('yt:') && !myMusic.some(m => m.id === mixId())) myMusic = [{ id: mixId(), title: '' }, ...myMusic];     // it was one of our old suggestions
-const videoName = (list, i) => list.videos[i].title || `Video ${i + 1}`;
+/* Titles in a playlist often repeat the series and the speaker. Drop the parts made of words that most titles share,
+   so "01 / Repentance / The series / The speaker" reads "01 · Repentance". */
+function videoNames(list) {
+  const words = s => s.replace(/\u0640/g, '').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+  const titles = list.videos.map(v => v.title), known = titles.filter(Boolean), count = new Map();
+  for (const t of known) for (const w of new Set(words(t))) count.set(w, (count.get(w) || 0) + 1);
+  const shared = part => { const all = words(part); return all.length > 1 && all.filter(w => count.get(w) > known.length / 2).length >= all.length * 0.7; };
+  return titles.map((t, i) => {
+    if (!t) return `Video ${i + 1}`;
+    if (known.length < 4) return t;
+    const parts = t.split(/\s*[/|–—•]\s*|\s+-\s+|-\s*$/).filter(Boolean), kept = parts.filter(p => !shared(p));
+    return kept.length && kept.length < parts.length ? kept.join(' · ') : t;
+  });
+}
+const videoName = (list, i) => videoNames(list)[i];
+
+// Videos and playlists share one order, and play one after the other. New ones go to the end.
+let order = store.get('order', []);
+function myItems() {
+  const all = [...lists.map(l => 'pl:' + l.id), ...myMusic.map(m => 'yt:' + m.id)];
+  return [...order.filter(v => all.includes(v)), ...all.filter(v => !order.includes(v))];
+}
+function keepOrder(items = myItems()) {
+  order = items;
+  store.set('order', order);
+}
+keepOrder();
+const videosInAll = () => myMusic.length + lists.reduce((n, l) => n + l.videos.length, 0);
 
 function musicChoices() {
   const long = m => m < 100 ? `${m} min` : `${+(m / 60).toFixed(1)} h`;
   const place = m => places[m.id] ? `Continues at ${clock(places[m.id].at)}` : m.mins ? long(m.mins) : 'YouTube';
   return [
-    ['My music', [
-      ...lists.map(l => ['pl:' + l.id, l.title, `Playlist · ${l.at ? `${l.at + 1} of ${l.videos.length}` : `${l.videos.length} videos`}`]),
-      ...myMusic.map(m => ['yt:' + m.id, mixTitle(m), place(m)]),
-    ]],
+    ['My music', myItems().map(value => {
+      const l = listOf(value), m = l || myMusic.find(x => 'yt:' + x.id === value);
+      return [value, l ? l.title : mixTitle(m), l ? `Playlist · ${l.at ? `${l.at + 1} of ${l.videos.length}` : `${l.videos.length} videos`}` : place(m)];
+    })],
     ['No music here', [['', 'Off', 'Or use your own music app']]],
   ];
 }
-function musicRow(value, name, note, pick = () => setMusic(value)) {
-  const b = el('button', { type: 'button', className: 'pick' }, el('span', {}, el('b', { textContent: name }), el('small', { textContent: note })));
+const still = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+function musicRow(value, name, note, pick = () => setMusic(value), id = '') {
+  const b = el('button', { type: 'button', className: 'pick' }, ...(id ? [cover(still(id), 'wide')] : []), el('span', {}, el('b', { textContent: name }), el('small', { textContent: note })));
   b.setAttribute('aria-pressed', music === value);
   b.onclick = () => { pick(); $('listening').close(); };
   return b;
 }
 function drawMusicChoices() {
   musicAsk++;
-  $('mixnote').textContent = lists.length + myMusic.length ? '' : 'Paste a link from YouTube to add your music. It stays here for your next runs.';
+  const mine = lists.length + myMusic.length;
+  $('mixnote').textContent = mine ? '' : 'Paste a link from YouTube to add your music. It stays here for your next runs.';
   $('findmusic').hidden = true;
-  $('musiclist').replaceChildren(...musicChoices().flatMap(([label, rows]) => group(label, rows.map(([value, name, note]) => {
-    const row = musicRow(value, name, note);
-    const list = listOf(value);
-    if (list) row.onclick = () => openList(list);
-    if (label !== 'My music') return row;
-    const remove = el('button', { type: 'button', className: 'remove', textContent: '✕' });
-    remove.setAttribute('aria-label', `Remove ${name}`);
-    remove.onclick = () => {
-      if (music === value) setMusic('');
-      myMusic = myMusic.filter(m => 'yt:' + m.id !== value);
-      lists = lists.filter(l => 'pl:' + l.id !== value);
-      store.set('myMusic', myMusic);
-      store.set('lists', lists);
-      drawMusicChoices();
-    };
-    return el('div', { className: 'mine' }, row, remove);
-  }))));
+  $('musiclist').replaceChildren(...musicChoices().flatMap(([label, rows]) => label !== 'My music'
+    ? group(label, rows.map(([value, name, note]) => musicRow(value, name, note)))
+    : [...group(label, rows.map(myRow)), ...(mine ? [el('p', { className: 'credit', textContent: mine > 1 ? 'Plays from top to bottom. Drag the lines to change the order, swipe left to delete.' : 'Swipe left to delete.' })] : [])]));
+}
+function myRow([value, name, note]) {
+  const list = listOf(value);
+  const pick = musicRow(value, name, note, undefined, list ? list.videos[list.at].id : value.slice(3));
+  if (list) pick.onclick = () => openList(list);
+  const handle = el('button', { type: 'button', className: 'handle', innerHTML: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>' });
+  handle.setAttribute('aria-label', `Move ${name}. Use the up and down arrow keys.`);
+  handle.hidden = myItems().length < 2;
+  const row = swipeRow(pick, [['delete', 'Delete', () => {
+    if (music === value) setMusic('');
+    myMusic = myMusic.filter(m => 'yt:' + m.id !== value);
+    lists = lists.filter(l => 'pl:' + l.id !== value);
+    store.set('myMusic', myMusic);
+    store.set('lists', lists);
+    keepOrder();
+    drawMusicChoices();
+  }]], name, handle);
+  row.dataset.value = value;
+  const beside = side => { const r = row[side]; return r?.dataset.value ? r : null; };
+  // The neighbours move around the row being dragged, so the finger never loses it.
+  const up = () => beside('previousElementSibling') && row.after(row.previousElementSibling);
+  const down = () => beside('nextElementSibling') && row.before(row.nextElementSibling);
+  const save = () => keepOrder([...$('musiclist').querySelectorAll('[data-value]')].map(r => r.dataset.value));
+  handle.onpointerdown = e => { handle.setPointerCapture(e.pointerId); row.classList.add('dragging'); };
+  handle.onpointermove = e => {
+    if (!row.classList.contains('dragging')) return;
+    const middle = r => { const box = r.getBoundingClientRect(); return box.top + box.height / 2; };
+    const above = beside('previousElementSibling'), below = beside('nextElementSibling');
+    if (above && e.clientY < middle(above)) up(); else if (below && e.clientY > middle(below)) down();
+  };
+  handle.onpointerup = handle.onpointercancel = () => { row.classList.remove('dragging'); save(); };
+  handle.onkeydown = e => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    if (e.key === 'ArrowUp') up(); else down();
+    save();
+  };
+  return row;
+}
+// A row with actions behind it. It scrolls sideways inside its own box, so the swipe is the phone's own and needs no code.
+function swipeRow(pick, actions, name, ...after) {
+  const row = el('div', { className: 'swipe' }, pick, el('div', { className: 'actions' }, ...actions.map(([className, textContent, onclick]) => el('button', { type: 'button', className, textContent, onclick }))));
+  const more = el('button', { type: 'button', className: 'more', textContent: '⋯' });     // with a mouse there is no swipe
+  more.setAttribute('aria-label', `Options for ${name}`);
+  more.onclick = () => row.scrollTo({ left: row.scrollLeft > 20 ? 0 : 999, behavior: 'smooth' });
+  return el('div', { className: 'runrow' }, row, more, ...after);
 }
 /* A YouTube playlist: its videos in order, going on by itself from run to run.
    YouTube's own player can read a public playlist, up to 200 videos, so this needs no key. It has to be shown while it reads. */
@@ -323,7 +385,16 @@ async function addList(id, startAt) {
   const list = { id, title: title || known?.title || 'YouTube playlist', videos: ids.map(v => ({ id: v, title: names.get(v) || '' })), at: Math.max(0, ids.indexOf(startAt || now)) };
   lists = known ? lists.map(l => l === known ? list : l) : [list, ...lists];
   store.set('lists', lists);
+  keepOrder();
   openList(list);
+}
+// A few rows, and the whole list only when asked for.
+function fewRows(label, few, all, what) {
+  if (all.length <= few.length + 1) return group(label, all);
+  const more = el('button', { type: 'button', className: 'goon', textContent: `Show all ${all.length} ${what}` });
+  const box = el('div', {}, ...group(label, few), more);
+  more.onclick = () => box.replaceChildren(...group(`All ${what}`, all));
+  return [box];
 }
 function openList(list) {
   const ask = ++musicAsk;
@@ -333,22 +404,30 @@ function openList(list) {
   const play = i => { list.at = i; store.set('lists', lists); setMusic('pl:' + list.id); };
   const back = el('button', { type: 'button', className: 'all', textContent: '‹ All music' });
   back.onclick = drawMusicChoices;
-  const update = el('button', { type: 'button', className: 'add', textContent: 'Update' });
+  const update = el('button', { type: 'button', className: 'round', innerHTML: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.500-5.800L20 8.500M20 4v4.500h-4.500"/></svg>' });
   update.setAttribute('aria-label', 'Look for new videos in this playlist');
-  update.setAttribute('aria-pressed', true);
   update.onclick = () => addList(list.id);
-  const go = el('button', { type: 'button', className: 'main goon' });
+  const now = list.videos[list.at], place = places[now.id];
+  const nowName = el('b');
+  const go = el('button', { type: 'button', className: 'resume' }, picture(now, true),
+    el('span', { className: 'words' }, el('small', { textContent: `${list.at + 1} of ${list.videos.length}${place ? ` · from ${clock(place.at)}` : ''}` }), nowName),
+    el('span', { className: 'start', textContent: list.at || place ? 'Continue' : 'Play' }));
   go.onclick = () => { play(list.at); $('listening').close(); };
   const rows = list.videos.map((v, i) => {
-    const row = musicRow('', videoName(list, i), places[v.id] ? `Continues at ${clock(places[v.id].at)}` : '', () => play(i));
+    const row = musicRow('', '', [`Video ${i + 1}`, places[v.id] && `continues at ${clock(places[v.id].at)}`].filter(Boolean).join(' · '), () => play(i), v.id);
     row.setAttribute('aria-pressed', i === list.at);
     return row;
   });
-  const drawGo = () => { go.textContent = `${list.at || places[list.videos[0].id] ? 'Continue' : 'Play'}: ${videoName(list, list.at)}`; };
-  drawGo();
+  const drawNames = () => {
+    const names = videoNames(list);
+    rows.forEach((row, i) => { row.querySelector('b').textContent = names[i]; });
+    nowName.textContent = names[list.at];
+  };
+  drawNames();
+  const next = rows.slice(list.at + 1, list.at + 5);
   $('musiclist').replaceChildren(back,
-    el('div', { className: 'show' }, el('span', {}, el('b', { textContent: list.title }), el('small', { textContent: `${list.videos.length} videos, played in order` })), update),
-    go, ...rows);
+    el('div', { className: 'show' }, el('span', {}, el('b', { textContent: list.title }), el('small', { textContent: `${list.videos.length} videos` })), update),
+    go, ...fewRows(next.length ? 'Up next' : 'All videos', next.length ? next : rows.slice(0, 4), rows, 'videos'));
   $('listening').scrollTop = 0;
   // Names arrive one by one; they are kept, so this happens once.
   const missing = list.videos.map((v, i) => i).filter(i => !list.videos[i].title);
@@ -357,8 +436,7 @@ function openList(list) {
     while (missing.length && ask === musicAsk && $('listening').open) {
       const i = missing.shift();
       list.videos[i].title = await titleOf('watch?v=' + list.videos[i].id).catch(() => '');
-      rows[i].querySelector('b').textContent = videoName(list, i);
-      if (i === list.at) drawGo();
+      drawNames();
     }
   };
   if (missing.length) Promise.all([1, 2, 3, 4, 5].map(worker)).then(() => { store.set('lists', lists); drawMusicName(); });
@@ -386,7 +464,7 @@ async function searchMusic(text) {
     const list = await findVideos(`s2.music.${plain(text)}`, { q: text });
     if (ask !== musicAsk) return;
     $('mixnote').textContent = list.length ? '' : `Nothing found for “${text}”.`;
-    $('musiclist').replaceChildren(...group('On YouTube', list.map(v => musicRow('yt:' + v.id, v.title, [v.channel, v.mins && `${v.mins} min`].filter(Boolean).join(' · '), () => addMix(v)))));
+    $('musiclist').replaceChildren(...group('On YouTube', list.map(v => musicRow('yt:' + v.id, v.title, [v.channel, v.mins && `${v.mins} min`].filter(Boolean).join(' · '), () => addMix(v), v.id))));
   } catch (e) {
     if (ask === musicAsk) manual(e instanceof TypeError ? 'No connection to YouTube search.' : e.message);
   }
@@ -417,7 +495,7 @@ function startMusic() {
   const mix = mixId();
   $('mix').hidden = !mix;
   const pod = music === 'pod';
-  $('next').hidden = !listOf(music);
+  $('next').hidden = !mix || videosInAll() < 2;
   $('podrow').hidden = $('ahead').hidden = !pod;
   $('playpause').hidden = !music;
   $('musicnote').textContent = '';
@@ -452,12 +530,12 @@ function startMix(id) {
           drawPlaying();
           if (e.data === PLAYING) { r.mixAt = Date.now(); r.mixBad = 0; if (!r.clashes) $('musicnote').textContent = ''; }
           if (e.data === PAUSED && !r.asking && Date.now() - r.playedAt < 2500) clash();
-          if (e.data === ENDED) { forgetPlace(r.mixId); if (listOf(music)) nextVideo(); else r.mix.playVideo(); }
+          if (e.data === ENDED) { forgetPlace(r.mixId); nextVideo(); }
         },
         onReady: () => { if (run === r && r.wantMix) toggleMix(); },
         onError: () => {
           if (run !== r) return;
-          if (listOf(music) && ++r.mixBad < Math.min(10, listOf(music).videos.length)) { nextVideo(); return; }     // removed, or not allowed outside YouTube
+          if (++r.mixBad < Math.min(10, videosInAll())) { nextVideo(); return; }     // removed, or not allowed outside YouTube
           $('musicnote').textContent = 'YouTube could not play this music. Choose another.';
         },
       },
@@ -479,11 +557,18 @@ function saveMixPlace() {
   if (old.length > 200) delete places[old[0]];
   store.set('places', places);
 }
-// The next video of the playlist, in the same player, so the phone does not ask for another tap.
+// The next video of the playlist, or the next thing in My music once the playlist is over.
+// It stays in the same player, so the phone does not ask for another tap.
 function nextVideo() {
   const list = listOf(music);
   saveMixPlace();
-  list.at = (list.at + 1) % list.videos.length;
+  if (list && list.at < list.videos.length - 1) list.at++;
+  else {
+    if (list) list.at = 0;
+    const items = myItems();
+    music = items[(items.indexOf(music) + 1) % items.length];
+    store.set('music', music);
+  }
   store.set('lists', lists);
   run.mixId = mixId();
   run.mix?.loadVideoById?.({ videoId: run.mixId, startSeconds: mixStart(run.mixId) });
@@ -621,8 +706,8 @@ function showTab(name) {
     $(pane).hidden = tab !== name;
   }
 }
-function cover(src) {
-  const box = el('span', { className: 'cover' });
+function cover(src, shape = '') {
+  const box = el('span', { className: `cover ${shape}` });
   if (src) {
     const img = el('img', { alt: '', loading: 'lazy', src });
     img.onerror = () => img.remove();
@@ -697,7 +782,7 @@ async function openShow(id, episodeId) {
     el('div', { className: 'show' }, cover(show.art), el('span', {}, el('b', { textContent: show.name }), el('small', { textContent: show.by })), add),
     ...group('From your link', linked.map(e => episodeRow(e, true))),
     ...starters,
-    ...group('Episodes', episodes.map(e => episodeRow(e, true))));
+    ...(episodes.length ? fewRows('Newest episodes', episodes.slice(0, 5).map(e => episodeRow(e, true)), episodes.map(e => episodeRow(e, true)), 'episodes') : []));
   $('listening').scrollTop = 0;
 }
 async function searchPodcasts(text) {
@@ -756,6 +841,7 @@ function addMix({ id, title, mins = 0 }) {
   if (!known) {
     myMusic = [{ id, title, mins }, ...myMusic];
     store.set('myMusic', myMusic);
+    keepOrder();
   }
   setMusic('yt:' + id);
   nameMusic();
@@ -941,7 +1027,6 @@ function dayName(when) {
   const days = Math.ceil((midnight - when) / 864e5);
   return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : new Date(when).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 }
-// The row scrolls sideways inside its own box, so the swipe is the phone's own and needs no code.
 function runRow(x) {
   const day = dayName(ranOn(x)), left = videoLeft(x), far = el('i');
   far.style.width = `${x.of ? clamp(x.pos / x.of * 100, 2, 100) : 0}%`;
@@ -952,18 +1037,11 @@ function runRow(x) {
     el('span', { className: x.paused ? 'go' : 'go again', innerHTML: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 6v12l10-6z"/></svg>' }));
   open.setAttribute('aria-label', `${x.paused ? 'Resume' : 'Run again:'} ${x.video.title}, ${day}`);
   open.onclick = () => { $('history').close(); startRun(videoOf(x), x.paused ? x : undefined); };
-  const action = (className, textContent, act) => {
-    const b = el('button', { type: 'button', className, textContent });
-    b.onclick = () => { act(); drawRuns(); };
-    return b;
-  };
-  const row = el('div', { className: 'swipe' }, open, el('div', { className: 'actions' },
-    ...(x.paused ? [action('toDone', 'Done', () => setPaused(x, false))] : left > 60 ? [action('toLater', 'Finish later', () => setPaused(x, true))] : []),
-    action('delete', 'Delete', () => { runs = runs.filter(y => y !== x); store.set('runs', runs); })));
-  const more = el('button', { type: 'button', className: 'more', textContent: '⋯' });     // with a mouse there is no swipe
-  more.setAttribute('aria-label', `Move or delete ${x.video.title}`);
-  more.onclick = () => row.scrollTo({ left: row.scrollLeft > 20 ? 0 : 999, behavior: 'smooth' });
-  return el('div', { className: 'runrow' }, row, more);
+  const then = act => () => { act(); drawRuns(); };
+  return swipeRow(open, [
+    ...(x.paused ? [['toDone', 'Done', then(() => setPaused(x, false))]] : left > 60 ? [['toLater', 'Finish later', then(() => setPaused(x, true))]] : []),
+    ['delete', 'Delete', then(() => { runs = runs.filter(y => y !== x); store.set('runs', runs); })],
+  ], x.video.title);
 }
 $('log').onclick = () => { drawRuns(); $('history').showModal(); };
 $('history').addEventListener('close', () => { if (!run) drawList(); });
@@ -972,7 +1050,7 @@ addEventListener('pagehide', saveRun);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); saveMixPlace(); } });
 
 /* ---------- backup ---------- */
-const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|ownMix|myMusic|lists|places|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
+const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|ownMix|myMusic|order|lists|places|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
 function backup() {
   const data = {};
   for (const k of Object.keys(localStorage)) if (k.startsWith('rb.') && COPIED.test(k.slice(3))) data[k.slice(3)] = store.get(k.slice(3), null);
