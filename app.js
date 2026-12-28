@@ -755,6 +755,19 @@ function setPaused(x, paused) {
   x.paused = paused;
   store.set('runs', runs);
 }
+// Runs saved before "Finish later" existed have no place in the video. Work it out from the distance, and offer the latest one.
+const older = runs.filter(x => !x.day);
+for (const x of older) {
+  const v = videoOf(x);
+  x.day = x.at;
+  x.of = (v.mins || 0) * 60;
+  x.pos = Math.min(x.of, Math.round(x.km / filmedAt(v) * 3600));
+}
+if (older.length) {
+  const latest = older.find(x => x.seconds >= 60);
+  if (latest && latest === runs.find(x => x.seconds >= 60) && videoLeft(latest) > 60) latest.paused = true;
+  store.set('runs', runs);
+}
 function drawUnfinished() {
   const list = runs.filter(x => x.paused);
   $('unfinished').hidden = !list.length;
@@ -1041,14 +1054,19 @@ drawInstall();
 // There is no reload button on the Home Screen, so look for a new version when the app is opened again.
 const VERSION = document.querySelector('script[src^="app.js"]').getAttribute('src');
 let checked = Date.now();
-async function update() {
-  if (run || document.hidden || Date.now() - checked < 60000) return;
+async function update(opening) {
+  if (run || document.hidden || (opening !== true && Date.now() - checked < 60000)) return;
   checked = Date.now();
   try {
     const page = await (await fetch('./', { cache: 'reload' })).text();   // also refreshes the browser's own copy
     const latest = /app\.js\?v=\d+/.exec(page)?.[0];
     const busy = run || document.querySelector('dialog[open]') || $('place').value;
-    if (latest && latest !== VERSION && !busy) location.reload();
+    if (!latest || latest === VERSION || busy) return;
+    if (opening === true && sessionStorage.getItem('tried') === latest) return;      // never reload in circles
+    sessionStorage.setItem('tried', latest);
+    location.reload();
   } catch { /* offline: keep what we have */ }
 }
 document.addEventListener('visibilitychange', update);
+update(true);
+$('version').textContent = `Version ${VERSION.split('=')[1]}.`;
