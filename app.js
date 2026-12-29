@@ -1230,9 +1230,9 @@ function scenery(factor) {
   applyRate();
 }
 
-/* YouTube has no way to choose the quality: it goes by "viewing conditions". With the low quality test on, the player is made as
-   small as YouTube allows (200 pixels high) and enlarged to the same place on the screen, so YouTube has a reason to send a
-   smaller picture. Upright only: on its side, iPhones push the picture away from the camera cutout inside the player. */
+/* YouTube has no way to choose the quality: it goes by "viewing conditions". The player is made as small as
+   YouTube allows (200 pixels high) and enlarged to the same place on the screen, so YouTube sends a smaller picture. This is what
+   made Screen Mirroring to the Apple TV smooth, in full screen too, so do not change how it works. Upright only: on its side, iPhones push the picture away from the camera cutout inside the player. */
 const QUALITY = { tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '2160p', highres: '4K' };
 let lowQuality = store.get('lowQuality', true);
 function fitVideo() {
