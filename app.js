@@ -1230,18 +1230,22 @@ function scenery(factor) {
   applyRate();
 }
 
-/* YouTube has no way to choose the quality: it goes by "viewing conditions". The player is made as small as
-   YouTube allows (200 pixels high) and enlarged to the same place on the screen, so YouTube sends a smaller picture. This is what
-   made Screen Mirroring to the Apple TV smooth, in full screen too, so do not change how it works. Upright only: on its side, iPhones push the picture away from the camera cutout inside the player. */
+/* YouTube has no way to choose the quality: it goes by "viewing conditions". The player is made as small as YouTube allows
+   (200 pixels high) and enlarged to fill its place, so YouTube sends a smaller picture. That is what made Screen Mirroring to the
+   Apple TV smooth, in full screen too, so do not change it. In full screen YouTube decides alone; Anis found it smooth.
+   On its side, iPhones push the picture sideways inside the player by the size of the camera cutout, so it gets that much room on both sides. */
 const QUALITY = { tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '2160p', highres: '4K' };
 let lowQuality = store.get('lowQuality', true);
 function fitVideo() {
   const f = $('stage').querySelector('iframe');
   if (!f) return;
-  const w = $('stage').clientWidth, h = $('stage').clientHeight, k = h / 200;
-  const small = lowQuality && innerHeight > innerWidth && k > 1;
-  f.style.cssText = small ? `width:${w / k}px;height:200px;transform:scale(${k});transform-origin:0 0` : '';
+  const w = $('stage').clientWidth, h = $('stage').clientHeight, css = getComputedStyle($('stage'));
+  const cutout = innerWidth > innerHeight ? Math.max(parseFloat(css.getPropertyValue('--left')) || 0, parseFloat(css.getPropertyValue('--right')) || 0) : 0;
+  const wide = 200 * 16 / 9 + 2 * cutout, k = Math.min(h / 200, w / wide);
+  if (!lowQuality || k <= 1) { f.style.cssText = ''; return; }
+  f.style.cssText = `position:absolute;left:${(w - wide * k) / 2}px;top:${(h - 200 * k) / 2}px;width:${wide}px;height:200px;transform:scale(${k});transform-origin:0 0`;
 }
+new ResizeObserver(fitVideo).observe($('stage'));
 addEventListener('resize', fitVideo);
 $('lowquality').checked = lowQuality;
 $('lowquality').onchange = e => { lowQuality = e.target.checked; store.set('lowQuality', lowQuality); };
