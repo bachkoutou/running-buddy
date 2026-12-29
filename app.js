@@ -930,6 +930,7 @@ function startRun(video, from) {
     pos: from?.pos || 0, of: from?.of || 0, asking: false, held: false, last: 0, state: -1, started: false,
     filmed: filmedAt(video), goal: from ? from.goal : readGoal(),
     player: null, stepsOnly: false, timer: 0, lock: null, asked: 0, sent: 0, sentAt: 0, stalls: 0, stalled: 0,
+    quality: '',
     mix: null, waiting: null, mixAt: 0, wantMix: false, playedAt: 0, clashes: 0,
   };
   if (RUNS.includes(video)) store.set('last', video.id);
@@ -952,9 +953,11 @@ function startRun(video, from) {
         onReady: () => { if (run === r) { applySound(); applyRate(); } },
         onStateChange: e => { if (run === r) onState(e.data); },
         onPlaybackRateChange: () => { if (run === r) draw(); },
+        onPlaybackQualityChange: e => { if (run === r) { r.quality = QUALITY[e.data] || ''; draw(); } },
         onError: e => { if (run === r) onPlayerError(e.data); },
       },
     });
+    fitVideo();
   });
   r.timer = setInterval(tick, 500);
 }
@@ -995,25 +998,29 @@ function tick() {
 }
 
 const running = () => !run.held && [PLAYING, BUFFERING].includes(run.state);
+// Drawn twice a second beside a playing video, so only what changed is touched.
+const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 function draw() {
   const u = units === 'mi' ? 'mi' : 'km';
-  $('speed').textContent = toUser(run.kmh).toFixed(1);
-  $('unit').textContent = units === 'mi' ? 'mph' : 'km/h';
-  $('time').textContent = clock(run.seconds);
-  $('dist').textContent = `${toUser(run.km).toFixed(2)} ${u}`;
-  if (run.held) $('hint').textContent = 'Paused. Play either one to go on.';
+  put('speed', toUser(run.kmh).toFixed(1));
+  put('unit', units === 'mi' ? 'mph' : 'km/h');
+  put('time', clock(run.seconds));
+  put('dist', `${toUser(run.km).toFixed(2)} ${u}`);
+  if (run.held) put('hint', 'Paused. Play either one to go on.');
   else if (run.started) {
     const g = run.goal, left = g && (g.km ? g.km - run.km : g.minutes * 60 - run.seconds);
-    $('hint').textContent = !g ? '' : left <= 0 ? `${g.label} done. Keep going, or press End.` : g.km ? `${toUser(left).toFixed(2)} ${u} to go` : `${clock(left)} to go`;
+    put('hint', !g ? '' : left <= 0 ? `${g.label} done. Keep going, or press End.` : g.km ? `${toUser(left).toFixed(2)} ${u} to go` : `${clock(left)} to go`);
   }
   const g = run.goal;
   $('bar').hidden = !g;
-  if (g) $('bar').firstElementChild.style.width = `${clamp((g.km ? run.km / g.km : run.seconds / 60 / g.minutes) * 100, 0, 100)}%`;
+  const far = g && `${Math.round(clamp((g.km ? run.km / g.km : run.seconds / 60 / g.minutes) * 100, 0, 100))}%`;
+  if (g && $('bar').firstElementChild.style.width !== far) $('bar').firstElementChild.style.width = far;
+  put('ratename', run.quality ? `Video · ${run.quality}` : 'Video');
   const rate = run.player?.getPlaybackRate?.() || 1;
-  for (const id of ['Time', 'Dist', 'Speed']) $('strip' + id).textContent = $(id.toLowerCase()).textContent;
+  for (const id of ['Time', 'Dist', 'Speed']) put('strip' + id, $(id.toLowerCase()).textContent);
   $('stripPlay').classList.toggle('paused', !running());
   $('stripPlay').setAttribute('aria-label', running() ? 'Pause' : 'Play');
-  $('rate').textContent = `${+rate.toFixed(2)}×`;
+  put('rate', `${+rate.toFixed(2)}×`);
 }
 
 /* ---------- my runs ---------- */
@@ -1222,6 +1229,22 @@ function scenery(factor) {
   store.set('filmed.' + run.video.id, run.filmed);
   applyRate();
 }
+
+/* YouTube has no way to choose the quality: it goes by "viewing conditions". With the low quality test on, the player is made as
+   small as YouTube allows (200 pixels high) and enlarged to the same place on the screen, so YouTube has a reason to send a
+   smaller picture. Upright only: on its side, iPhones push the picture away from the camera cutout inside the player. */
+const QUALITY = { tiny: '144p', small: '240p', medium: '360p', large: '480p', hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '2160p', highres: '4K' };
+let lowQuality = store.get('lowQuality', true);
+function fitVideo() {
+  const f = $('stage').querySelector('iframe');
+  if (!f) return;
+  const w = $('stage').clientWidth, h = $('stage').clientHeight, k = h / 200;
+  const small = lowQuality && innerHeight > innerWidth && k > 1;
+  f.style.cssText = small ? `width:${w / k}px;height:200px;transform:scale(${k});transform-origin:0 0` : '';
+}
+addEventListener('resize', fitVideo);
+$('lowquality').checked = lowQuality;
+$('lowquality').onchange = e => { lowQuality = e.target.checked; store.set('lowQuality', lowQuality); };
 
 async function keepAwake() {
   const r = run;

@@ -189,7 +189,7 @@ h2:focus{outline:0}
 
 /* The run */
 #run{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
-#stage{width:100%;aspect-ratio:16/9;background:#000;margin-top:env(safe-area-inset-top)}
+#stage{overflow:hidden;width:100%;aspect-ratio:16/9;background:#000;margin-top:env(safe-area-inset-top)}
 #stage iframe{width:100%;height:100%;border:0;display:block}
 #strip,#stripUp{display:none}
 #mix iframe{width:100%;height:100%;border:0;display:block}
@@ -261,3 +261,5 @@ b[dir]{text-align:left}
 .dragging{box-shadow:0 0 0 2px var(--sun),0 10px 24px #000a;position:relative;z-index:1}
 #musiclist .runrow .pick{padding:10px}
 #musiclist .credit{margin-top:4px}
+
+#lowquality{width:26px;height:26px;min-height:0;accent-color:var(--sun)}
