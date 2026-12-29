@@ -936,7 +936,7 @@ function startRun(video, from) {
   navigator.storage?.persist?.();     // asks the browser to keep what we save
   $('library').hidden = true;
   $('run').hidden = false;
-  $('panel').scrollTop = 0;
+  $('panel').scrollTop = $('run').scrollTop = 0;
   $('stage').replaceChildren(el('div', { id: 'player' }));
   scrollTo(0, 0);
   draw();
@@ -947,7 +947,7 @@ function startRun(video, from) {
     if (run !== r) return;
     r.player = new YT.Player('player', {
       width: '100%', height: '100%', videoId: video.id,
-      playerVars: { playsinline: 1, rel: 0, controls: 0, fs: 0, iv_load_policy: 3, autoplay: 1, start: Math.max(0, Math.floor(r.pos) - 3), mute: soundOn ? 0 : 1, origin: location.origin },
+      playerVars: { playsinline: 1, rel: 0, fs: 1, iv_load_policy: 3, autoplay: 1, start: Math.max(0, Math.floor(r.pos) - 3), mute: soundOn ? 0 : 1, origin: location.origin },
       events: {
         onReady: () => { if (run === r) { applySound(); applyRate(); } },
         onStateChange: e => { if (run === r) onState(e.data); },
@@ -994,6 +994,7 @@ function tick() {
   draw();
 }
 
+const running = () => !run.held && [PLAYING, BUFFERING].includes(run.state);
 function draw() {
   const u = units === 'mi' ? 'mi' : 'km';
   $('speed').textContent = toUser(run.kmh).toFixed(1);
@@ -1009,6 +1010,9 @@ function draw() {
   $('bar').hidden = !g;
   if (g) $('bar').firstElementChild.style.width = `${clamp((g.km ? run.km / g.km : run.seconds / 60 / g.minutes) * 100, 0, 100)}%`;
   const rate = run.player?.getPlaybackRate?.() || 1;
+  for (const id of ['Time', 'Dist', 'Speed']) $('strip' + id).textContent = $(id.toLowerCase()).textContent;
+  $('stripPlay').classList.toggle('paused', !running());
+  $('stripPlay').setAttribute('aria-label', running() ? 'Pause' : 'Play');
   $('rate').textContent = `${+rate.toFixed(2)}×`;
 }
 
@@ -1115,7 +1119,7 @@ addEventListener('pagehide', saveRun);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); saveMixPlace(); } });
 
 /* ---------- backup ---------- */
-const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|ownMix|myMusic|order|lists|places|videoSound|whole|podRate|episode|runs|heard|shows)$/;   // never the search key
+const COPIED = /^(units|kmh|filmed\.[\w-]+|last|music|ownMix|myMusic|order|lists|places|videoSound|podRate|episode|runs|heard|shows)$/;   // never the search key
 function backup() {
   const data = {};
   for (const k of Object.keys(localStorage)) if (k.startsWith('rb.') && COPIED.test(k.slice(3))) data[k.slice(3)] = store.get(k.slice(3), null);
@@ -1241,15 +1245,16 @@ $('slower').onclick = () => setSpeed(-1);
 $('faster').onclick = () => setSpeed(1);
 $('feelsSlow').onclick = () => scenery(1 / 1.1);
 $('feelsFast').onclick = () => scenery(1.1);
-// Upright, the video fills half the screen and loses its sides; this shows the whole picture instead.
-let whole = store.get('whole', false);
-function drawFit() {
-  $('run').classList.toggle('whole', whole);
-  $('fit').setAttribute('aria-pressed', whole);
-  $('fit').setAttribute('aria-label', whole ? 'Make the video fill half the screen' : 'Show the whole video');
-}
-$('fit').onclick = () => { whole = !whole; store.set('whole', whole); drawFit(); };
-drawFit();
+// Full screen for the video alone. iPhones only allow YouTube's own button for it, inside the player, so nothing may crop the player.
+const wide = () => { const f = $('stage').querySelector('iframe'); return f && (f.requestFullscreen || f.webkitRequestFullscreen)?.call(f); };
+$('full').hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+$('full').onclick = wide;
+// On its side, a narrow strip beside the video holds what is needed while running; everything else is one scroll down.
+$('stripFaster').onclick = () => setSpeed(1);
+$('stripSlower').onclick = () => setSpeed(-1);
+$('stripPlay').onclick = () => { if (running()) hold(); else release(); };
+$('stripMore').onclick = () => $('panel').scrollIntoView({ behavior: 'smooth' });
+$('stripUp').onclick = () => $('run').scrollTo({ top: 0, behavior: 'smooth' });
 $('sound').onclick = () => { soundOn = !soundOn; store.set('videoSound', soundOn); drawToggles(); applySound(); };
 $('end').onclick = () => askEnd();
 $('later').onclick = () => endRun(true);

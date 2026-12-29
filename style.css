@@ -189,9 +189,9 @@ h2:focus{outline:0}
 
 /* The run */
 #run{height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr)}
-#stage{width:100%;height:50vh;height:50dvh;background:#000;margin-top:env(safe-area-inset-top);container-type:size;display:grid;place-content:center;overflow:hidden}
-.whole #stage{height:auto;aspect-ratio:16/9}
-#stage iframe{width:max(100cqw,177.78cqh);height:max(100cqh,56.25cqw);border:0;display:block}
+#stage{width:100%;aspect-ratio:16/9;background:#000;margin-top:env(safe-area-inset-top)}
+#stage iframe{width:100%;height:100%;border:0;display:block}
+#strip,#stripUp{display:none}
 #mix iframe{width:100%;height:100%;border:0;display:block}
 #panel{display:flex;flex-direction:column;gap:14px;padding:16px 20px max(14px,env(safe-area-inset-bottom));overflow-y:auto}
 #panel>*{flex-shrink:0}
@@ -222,35 +222,31 @@ dd{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
 #scenery .i{width:20px;height:20px}
 #sound .on,#sound[aria-pressed=true] .off{display:none}
 #sound[aria-pressed=true] .on{display:block}
-#sound[aria-pressed=true],#fit[aria-pressed=true]{background:var(--ink);color:var(--ground)}
+#sound[aria-pressed=true]{background:var(--ink);color:var(--ground)}
 #end{margin-left:auto;border-radius:22px;background:var(--ink);color:var(--ground)}
 
 @media (orientation:portrait) and (max-height:760px){
-  #stage{height:44vh;height:44dvh}
   #panel{gap:10px;padding-top:12px}
   #speedbox button{width:68px;height:68px}
   #speed{font-size:64px}
 }
 
-/* On its side (or on the TV): the video takes the height, controls sit beside it. */
+/* On its side (or on the TV): the video as large as it goes, never cropped, with a strip of buttons beside it. YouTube does not
+   allow anything on top of its player. The rest of the controls are one scroll down.
+   The player reaches under the camera cutout and stays a little lower than it could be, because iPhones push the picture
+   sideways inside it by the size of the cutout, and it must not lose its right edge. */
 @media (orientation:landscape){
-  #run{grid-template-rows:none;grid-template-columns:minmax(0,1fr) clamp(224px,20vw,360px);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
-  #stage,.whole #stage{height:100%;aspect-ratio:auto;margin:0}
-  #stage iframe{width:100cqw;height:100cqh}
-  #fit{display:none}
-  #podrow label{font-size:0}
-  #podrow button,#podrow select{font-size:15px}
-  #panel{padding:clamp(10px,2.4vh,28px) clamp(12px,1.3vw,26px);gap:clamp(8px,1.8vh,20px)}
-  #speedbox button{width:clamp(48px,4.6vw,84px);height:clamp(48px,4.6vw,84px)}
-  #speed{font-size:clamp(46px,5vw,96px)}
-  dl{grid-template-columns:1fr;text-align:start;gap:2px}
-  dl div{display:flex;justify-content:space-between;align-items:baseline}
-  dd{font-size:clamp(17px,1.6vw,30px)}
-  dt{font-size:clamp(14px,1.1vw,20px)}
-  #tools{flex-wrap:wrap}
-  #scenery{flex:1;justify-content:space-between}
-  #end{flex:1 0 100%}
-  #choose{padding-left:0;gap:4px}
+  #run{display:grid;grid-template:100vh auto/minmax(0,1fr) 68px;grid-template:100dvh auto/minmax(0,1fr) 68px;overflow-y:auto;padding-right:env(safe-area-inset-right)}
+  #stage{height:100%;aspect-ratio:auto;margin:0;container-type:size;display:grid;place-content:center}
+  #stage iframe{width:100cqw;height:min(100cqh,56.25cqw - 1.125*env(safe-area-inset-left))}
+  #strip{display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:6px 0 max(6px,env(safe-area-inset-bottom));font-variant-numeric:tabular-nums}
+  #strip b{font-size:17px;line-height:1}
+  #strip small{color:var(--soft);font-size:12px;line-height:1;margin-top:-8px}
+  #strip #stripSpeed{font-size:26px;font-weight:800}
+  #strip .round{background:var(--lift)}
+  #strip .sun{background:var(--sun);color:var(--onsun);width:50px;height:50px}
+  #panel{grid-column:1/-1;width:100%;max-width:560px;margin:auto;padding-left:max(20px,env(safe-area-inset-left));overflow:visible}
+  #stripUp{display:block}
 }
 
 /* Titles in any language: read in their own direction, lined up on the left like the rest */

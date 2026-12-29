@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 
@@ -68,7 +68,17 @@
 
 <main id="run" hidden>
   <div id="stage"><div id="player"></div></div>
+  <div id="strip">
+    <b id="stripTime"></b>
+    <small id="stripDist"></small>
+    <button class="round sun" id="stripFaster" aria-label="Faster"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+    <b id="stripSpeed"></b>
+    <button class="round sun" id="stripSlower" aria-label="Slower"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <button class="round" id="stripPlay"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8.5 6v12M15.5 6v12"/><path class="play" d="M8 5.5v13l11-6.5z"/></svg></button>
+    <button class="round" id="stripMore" aria-label="More controls, below"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+  </div>
   <section id="panel">
+    <button id="stripUp">Back to the video</button>
     <dl>
       <div><dt>Time</dt><dd id="time">0:00</dd></div>
       <div><dt>Distance</dt><dd id="dist">0.00 km</dd></div>
@@ -92,7 +102,7 @@
     </div>
     <div id="tools">
       <div id="scenery"><button id="feelsFast" aria-label="Scenery too fast, slow it down"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><span>Scenery</span><button id="feelsSlow" aria-label="Scenery too slow, speed it up"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></div>
-      <button class="round" id="fit" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4"/></svg></button>
+      <button class="round" id="full" aria-label="Full screen"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4"/></svg></button>
       <button class="round" id="sound" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
       <button id="end">End</button>
     </div>
@@ -178,8 +188,8 @@
   </div>
 </dialog>
 
-<script src="runs.js?v=19"></script>
-<script src="podcasts.js?v=19"></script>
-<script src="app.js?v=19"></script>
+<script src="runs.js?v=20"></script>
+<script src="podcasts.js?v=20"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
