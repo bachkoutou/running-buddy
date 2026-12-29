@@ -119,3 +119,5 @@ const RUNS = [
 
 // The best looking ones: one a day is shown large, and they come first in their rows.
 const FEATURED = ["2Uy17OAP6I8", "UWANWI9M13A", "PjK3NMmKb1U", "4BFmAK6pKtw", "uooBjpXObq4", "NYg6E0E77vQ", "4w2vDEhJjVY", "_xPNW8p7bWo", "1qG_F3xEvEA", "-byV02RLfAk", "EshdpiUxpso"];
+// The only ones without an HD cover on YouTube, so most likely not in HD (checked 2026-12-29).
+const LOW = ['1GNWM3kkGyg', 'UCT6xIcjRIU'];

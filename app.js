@@ -11,6 +11,7 @@ const toUser = km => units === 'mi' ? km / KM_PER_MI : km;
 const FILMED_KMH = { run: 10, walk: 5 };       // starting guess, corrected with the scenery buttons
 let units = store.get('units', 'km');
 let kind = 'run', type = '', goal = '';   // goal: '', '5d' (5 km or miles) or '30t' (minutes)
+let quality = '';     // '', 'sd' or 'hd'
 let shown = { list: [], heading: '', local: true };
 let searchNo = 0;
 
@@ -45,8 +46,11 @@ function picture(v, big) {
   next();
   return img;
 }
+// YouTube only tells standard (at most 480p) from high definition (720p or more), never the exact quality.
+const def = v => v.def || (v.frame ? (LOW.includes(v.id) ? 'sd' : 'hd') : '');
+const lowFirst = (a, b) => (def(b) === 'sd') - (def(a) === 'sd');
 function card(v) {
-  const b = el('button', { type: 'button', className: 'card' }, el('span', { className: 'pic' }, picture(v)), el('b', { textContent: v.title }), el('small', { textContent: about(v) }));
+  const b = el('button', { type: 'button', className: 'card' }, el('span', { className: 'pic' }, picture(v)), el('b', { textContent: v.title }), el('small', { textContent: about(v) + (def(v) ? ` · ${def(v) === 'sd' ? 'Low' : 'HD'}` : '') }));
   b.onclick = () => startRun(v);
   return el('li', {}, b);
 }
@@ -85,7 +89,7 @@ function drawHome() {
 function drawList() {
   const { local, heading } = shown, g = readGoal();
   $('types').hidden = !local;
-  const home = shown.list === RUNS && kind === 'run' && !type && !goal;
+  const home = shown.list === RUNS && kind === 'run' && !type && !goal && !quality;
   $('home').hidden = !home;
   $('found').hidden = home;
   $('clear').hidden = home;
@@ -96,10 +100,15 @@ function drawList() {
     list = list.filter(v => v.mins && (g.km ? lengthKm(v) >= g.km * 0.97 : v.mins >= g.minutes));
     list.sort((a, b) => g.km ? lengthKm(a) - lengthKm(b) : a.mins - b.mins);
   }
+  const long = list.length;
+  if (quality) list = list.filter(v => def(v) === quality);
+  list = [...list].sort(lowFirst);
   const what = kind === 'walk' ? 'walk' : 'run';
   $('heading').textContent = heading || `${list.length} ${what}${list.length === 1 ? '' : 's'}${g ? ` of ${g.label} or more` : ''}`;
-  $('empty').textContent = list.length || !before ? '' : `None of these ${before} is long enough for ${g.label}. Choose a shorter length.`;
+  $('empty').textContent = long || !before ? '' : `None of these ${before} is long enough for ${g.label}. Choose a shorter length.`;
   if (!list.length && !before && local && !$('note').textContent) $('empty').textContent = 'Nothing here yet. Try another type of place.';
+  if (long && !list.length) $('empty').textContent = `None of these ${long} is in ${quality === 'sd' ? 'low quality' : 'HD'}.`;
+  if (local && quality === 'sd') $('empty').textContent += `${$('empty').textContent ? ' ' : ''}Almost every video in the app is in HD. Search for a place to find low quality ones on YouTube.`;
   $('results').replaceChildren(...list.map(card));
 }
 
@@ -126,16 +135,17 @@ async function findVideos(cacheKey, params) {
   const found = await yt('search', { part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: 24, ...params });
   const ids = found.items.map(i => i.id.videoId);
   const info = ids.length ? await yt('videos', { part: 'contentDetails', id: ids.join() }) : { items: [] };
-  const mins = Object.fromEntries(info.items.map(i => [i.id, minutes(i.contentDetails.duration)]));
+  const known = Object.fromEntries(info.items.map(i => [i.id, i.contentDetails]));
   const list = found.items.map(i => ({
-    id: i.id.videoId, title: decode(i.snippet.title), channel: decode(i.snippet.channelTitle), mins: mins[i.id.videoId] || 0,
+    id: i.id.videoId, title: decode(i.snippet.title), channel: decode(i.snippet.channelTitle), mins: minutes(known[i.id.videoId]?.duration), def: known[i.id.videoId]?.definition || '',
   }));
   store.set(cacheKey, { at: Date.now(), list });
   return list;
 }
 async function searchYouTube(place, k) {
-  const list = await findVideos(`s2.${k}.${plain(place)}`, {
-    videoDuration: 'long', q: k === 'walk' ? `${place} virtual walk 4k walking tour` : `${place} virtual run treadmill running POV`,
+  const list = await findVideos(`s3.${k}.${quality}.${plain(place)}`, {
+    ...(quality ? { videoDefinition: quality === 'sd' ? 'standard' : 'high' } : {}),
+    videoDuration: 'long', q: k === 'walk' ? `${place} virtual walk ${quality === 'sd' ? '' : '4k '}walking tour` : `${place} virtual run treadmill running POV`,
   });
   return list.map(v => ({ ...v, km: 0, place, kind: k }));
 }
@@ -163,7 +173,7 @@ async function search() {
   try {
     const list = await searchYouTube(place, kind);
     if (mine !== searchNo) return;
-    if (!list.length) { manual(`No long ${kind === 'walk' ? 'walks' : 'runs'} found for ${place}. Try ${kind === 'walk' ? 'a bigger place nearby' : 'Walks, or a bigger place nearby'}.`); return; }
+    if (!list.length) { manual(`No long ${quality === 'sd' ? 'low quality ' : quality ? 'HD ' : ''}${kind === 'walk' ? 'walks' : 'runs'} found for ${place}. Try ${kind === 'walk' ? 'a bigger place nearby' : 'Walks, or a bigger place nearby'}.`); return; }
     $('note').textContent = '';
     show(list, `${kind === 'walk' ? 'Walks' : 'Runs'} in ${place}`, false);
   } catch (e) {
@@ -186,13 +196,15 @@ function drawGoals() {
   syncFilters();
 }
 function syncFilters() {
-  $('kinds').value = kind; $('goals').value = goal; $('types').value = type;
-  for (const s of [$('goals'), $('types'), $('kinds')]) s.classList.toggle('on', s.selectedIndex > 0);
+  $('kinds').value = kind; $('goals').value = goal; $('types').value = type; $('quality').value = quality;
+  for (const s of [$('goals'), $('types'), $('kinds'), $('quality')]) s.classList.toggle('on', s.selectedIndex > 0);
 }
 $('kinds').onchange = e => { kind = e.target.value; syncFilters(); if ($('place').value.trim()) search(); else drawList(); };
 $('goals').onchange = e => { goal = e.target.value; syncFilters(); drawList(); };
 $('types').onchange = e => { type = e.target.value; syncFilters(); drawList(); };
-$('clear').onclick = () => { kind = 'run'; goal = ''; type = ''; $('place').value = ''; syncFilters(); search(); };
+// A search asks YouTube for that quality only, so low quality videos are not lost among the HD ones.
+$('quality').onchange = e => { quality = e.target.value; syncFilters(); if ($('place').value.trim()) search(); else drawList(); };
+$('clear').onclick = () => { kind = 'run'; goal = ''; type = ''; quality = ''; $('place').value = ''; syncFilters(); search(); };
 drawGoals();
 for (const [open, sheet] of [['gear', 'settings'], ['needkey', 'settings']]) $(open).onclick = () => $(sheet).showModal();
 $('closesettings').onclick = () => $('settings').close();
