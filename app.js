@@ -949,6 +949,8 @@ function startRun(video, from) {
   navigator.storage?.persist?.();     // asks the browser to keep what we save
   $('library').hidden = true;
   $('run').hidden = false;
+  clearOfCutout(true);
+  setLarge(false);
   $('panel').scrollTop = $('run').scrollTop = 0;
   $('stage').replaceChildren(el('div', { id: 'player' }));
   scrollTo(0, 0);
@@ -1257,6 +1259,18 @@ function fitVideo() {
   if (!lowQuality || k <= 1) { f.style.cssText = ''; return; }
   f.style.cssText = `position:absolute;left:${(w - wide * k) / 2}px;top:${(h - 200 * k) / 2}px;width:${wide}px;height:200px;transform:scale(${k});transform-origin:0 0`;
 }
+// During a run the page stays clear of the camera cutout. Then iPhones have nothing to push inside the player (see fitVideo), and
+// the picture can be as high as the screen. Should a phone ignore this, fitVideo still leaves the room.
+function clearOfCutout(on) {
+  document.querySelector('meta[name=viewport]').content = `width=device-width, initial-scale=1, viewport-fit=${on ? 'auto' : 'cover'}`;
+}
+// Large view: the video alone, on its side, with only the button to come back. Unlike YouTube's full screen it keeps the small player.
+function setLarge(on) {
+  $('run').classList.toggle('large', on);
+  $('run').scrollTop = 0;
+  $('stripLarge').setAttribute('aria-label', on ? 'Show the buttons' : 'Video alone');
+}
+$('stripLarge').onclick = () => setLarge(!$('run').classList.contains('large'));
 new ResizeObserver(fitVideo).observe($('stage'));
 addEventListener('resize', fitVideo);
 $('lowquality').checked = lowQuality;
@@ -1317,6 +1331,7 @@ function leave() {
   $('stage').replaceChildren();
   $('run').hidden = true;
   $('library').hidden = false;
+  clearOfCutout(false);
   drawList();
   prepareMix();
 }
