@@ -14,3 +14,5 @@ Static page, no build step. `index.html`, `style.css`, `app.js`, and the starter
 - Settings has Export and Import: one JSON file with runs, podcasts and settings, never the search key. Import merges.
 - End asks Finish later or Done. A run to finish later is `paused` in the saved list, shows at the top of the first screen, and resumes at the same place in the video.
 - A pasted YouTube playlist is read through YouTube's own player (`getPlaylist`, up to 200 videos, no key) and played video by video, so it goes on from run to run.
+- Programs: lists of running videos, from a YouTube playlist or picked one by one. They play one after another in the same run, and each keeps what is done and what is next (`programs` in local storage).
+- YouTube does not let a page choose the quality. The run player is kept small so YouTube sends a smaller picture; the real quality is shown when YouTube reports it.

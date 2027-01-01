@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://www.youtube.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 
@@ -35,7 +35,7 @@
     <select id="kinds" aria-label="Runs or walks"><option value="run">Runs</option><option value="walk">Walks</option></select>
     <select id="goals" aria-label="How far or how long"></select>
     <select id="types" aria-label="Type of place"><option value="">Anywhere</option><option value="mountains">Mountains</option><option value="nature">Nature</option><option value="coast">Coast</option><option value="city">City</option></select>
-    <select id="quality" aria-label="Video quality"><option value="">Any quality</option><option value="sd">Low quality</option><option value="hd">HD</option></select>
+    <select id="quality" aria-label="Video quality"><option value="">Any quality</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option><option value="240">240p</option><option value="144">144p</option><option value="sd">Never above 480p</option></select>
     <button id="clear" aria-label="Clear the filters" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
 
@@ -43,6 +43,7 @@
 
   <div id="home">
     <section id="unfinished" hidden></section>
+    <section id="myprograms"></section>
     <button type="button" id="hero"></button>
     <div id="installhint" hidden>
       <button type="button" class="openinstall"><img src="icons/180.png" alt="" width="44" height="44"><span><b>Get the app</b><small>On your Home Screen, free</small></span><span class="get">Add</span></button>
@@ -72,6 +73,7 @@
   <div id="strip">
     <b id="stripTime"></b>
     <small id="stripDist"></small>
+    <small id="stripQuality"></small>
     <button class="round sun" id="stripFaster" aria-label="Faster"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
     <b id="stripSpeed"></b>
     <button class="round sun" id="stripSlower" aria-label="Slower"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
@@ -93,6 +95,7 @@
       <div><output id="speed">8.0</output><span id="unit">km/h</span></div>
       <button id="faster" aria-label="Faster"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
     </div>
+    <div id="progline" hidden><span><b id="progname" dir="auto"></b><small id="progat"></small></span><button type="button" id="prognext">Next video</button></div>
     <div id="musicbox">
       <div class="musicbar" id="nowbar">
         <button class="round" id="playpause" aria-label="Pause music"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8.5 6v12M15.5 6v12"/><path class="play" d="M8 5.5v13l11-6.5z"/></svg></button>
@@ -128,6 +131,15 @@
       <p id="podnote" role="status"></p>
       <div id="podlist"></div>
     </div>
+  </div>
+</dialog>
+
+<dialog id="programs" aria-labelledby="progtitle">
+  <div class="sheet">
+    <header><h2 tabindex="-1" autofocus id="progtitle"></h2><button class="round" id="closeprograms" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <form id="progadd"><div class="row"><input id="proglink" type="text" inputmode="url" aria-label="YouTube link" autocomplete="off" enterkeyhint="done"><button>Add</button></div></form>
+    <p id="prognote" role="status"></p>
+    <div id="proglist"></div>
   </div>
 </dialog>
 
@@ -193,8 +205,8 @@
   </div>
 </dialog>
 
-<script src="runs.js?v=25"></script>
-<script src="podcasts.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="runs.js?v=26"></script>
+<script src="podcasts.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

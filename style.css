@@ -71,11 +71,11 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .card b{display:block;font-weight:600;font-size:16px;line-height:1.25;margin-top:9px;overflow-wrap:anywhere}
 .card small{display:block;color:var(--soft);font-size:14px;font-weight:500;margin-top:2px}
 
-#unfinished{margin-top:20px}
-#unfinished h2{padding-left:var(--l)}
-#unfinished .row{padding-top:10px}
-#unfinished li{position:relative;width:min(80vw,400px)}
-#unfinished li:only-child{width:100%;max-width:560px}
+#unfinished,#myprograms{margin-top:20px}
+#unfinished h2,#myprograms h2{padding-left:var(--l)}
+#unfinished .row,#myprograms .row{padding-top:10px}
+#unfinished li,#myprograms li{position:relative;width:min(80vw,400px)}
+#unfinished li:only-child,#myprograms li:only-child{width:100%;max-width:560px}
 .resume{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;width:100%;aspect-ratio:16/10;border-radius:22px;overflow:hidden;padding:16px;text-align:start;isolation:isolate}
 .resume img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
 .resume::before{content:"";position:absolute;inset:30% 0 0;z-index:-1;background:linear-gradient(transparent,#07100ef2)}
@@ -126,9 +126,9 @@ summary{font-weight:600;cursor:pointer;min-height:44px;padding:10px 0}
 .credit{color:var(--soft);font-size:14px}
 #sumtext{font-size:18px}
 /* Listen and My runs */
-#listening,#history{height:88vh;height:88dvh}
-#listening .sheet,#history .sheet{align-content:start}
-#listening header,#history header{position:sticky;top:0;z-index:1;background:var(--raised);margin:-22px -20px 0;padding:16px 20px 8px}
+#listening,#history,#programs{height:88vh;height:88dvh}
+#listening .sheet,#history .sheet,#programs .sheet{align-content:start}
+#listening header,#history header,#programs header{position:sticky;top:0;z-index:1;background:var(--raised);margin:-22px -20px 0;padding:16px 20px 8px}
 .tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--ground);border-radius:16px;padding:4px}
 .tabs button{background:none;color:var(--soft);border-radius:12px}
 .tabs [aria-selected=true]{background:var(--ink);color:var(--ground)}
@@ -267,3 +267,33 @@ b[dir]{text-align:left}
 #lowquality{width:26px;height:26px;min-height:0;accent-color:var(--sun)}
 .shrink,.large .grow{display:none}
 .large .shrink{display:block}
+
+/* Programs */
+#myprograms{display:grid;grid-template-columns:1fr auto;align-items:center}
+.row li{position:relative}
+#results li{position:relative}
+li>.plus{position:absolute;top:0;right:0;width:52px;height:52px;min-height:0;padding:0;background:none;display:grid;place-items:center}
+li>.plus::before{content:"";position:absolute;inset:8px;border-radius:50%;background:#07100ecc}
+li>.plus .i{position:relative;width:20px;height:20px}
+.firstprogram{grid-column:1/-1;display:flex;align-items:center;gap:14px;margin:10px var(--r) 0 var(--l);max-width:640px;padding:12px 14px;border-radius:18px;text-align:start;font-weight:400}
+.firstprogram .plus{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--sun);color:var(--onsun)}
+.firstprogram b,.firstprogram small{display:block;line-height:1.3}
+.firstprogram b{font-weight:600}
+.firstprogram small{color:var(--soft);font-size:14px}
+#programs .row{margin:0}
+#prognote:empty{display:none}
+#proglist .runrow .pick{padding:10px}
+#proglist .pick b,#proglist .show b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#proglist .pick:disabled{opacity:.6}
+#proglist .pick .get{flex:none}
+#proglist>.credit{margin:10px 0}
+.named{display:flex;gap:8px}
+.named input{flex:1}
+.progtitle{width:100%;font-size:20px;font-weight:700}
+#progline{display:flex;align-items:center;gap:12px}
+#progline span{flex:1}
+#progline b,#progline small{display:block;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#progline small{color:var(--soft);font-size:14px}
+#prognext{flex:none;border-radius:22px;font-size:15px}
+#strip #stripQuality:empty{display:none}
+#strip .high{color:var(--sun)}
