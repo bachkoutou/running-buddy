@@ -11,7 +11,7 @@ const toUser = km => units === 'mi' ? km / KM_PER_MI : km;
 const FILMED_KMH = { run: 10, walk: 5 };       // starting guess, corrected with the scenery buttons
 let units = store.get('units', 'km');
 let kind = 'run', type = '', goal = '';   // goal: '', '5d' (5 km or miles) or '30t' (minutes)
-let quality = '';     // '', a height the video must offer ('720' to '144'), or 'sd': never more than 480p
+let quality = '';     // by the best a video offers: '', 'sd' (480p and lower) or 'hd' (720p and up)
 let shown = { list: [], heading: '', local: true };
 let searchNo = 0;
 
@@ -48,11 +48,9 @@ function picture(v, big) {
 }
 // YouTube only tells standard (at most 480p) from high definition (720p or more), never the exact quality.
 const def = v => v.def || (v.frame ? (LOW.includes(v.id) ? 'sd' : 'hd') : '');
-// YouTube also makes the lower sizes of every video, so only these two choices leave any out.
-const wants = () => ({ 720: 'hd', sd: 'sd' })[quality] || '';
 const lowFirst = (a, b) => (def(b) === 'sd') - (def(a) === 'sd');
 function card(v) {
-  const b = el('button', { type: 'button', className: 'card' }, el('span', { className: 'pic' }, picture(v)), el('b', { textContent: v.title }), el('small', { textContent: about(v) + (def(v) ? ` · ${def(v) === 'sd' ? '144p to 480p' : '144p to 720p+'}` : '') }));
+  const b = el('button', { type: 'button', className: 'card' }, el('span', { className: 'pic' }, picture(v)), el('b', { textContent: v.title }), el('small', { textContent: about(v) + (def(v) ? ` · ${def(v) === 'sd' ? '480p and lower' : '720p and up'}` : '') }));
   b.onclick = () => startRun(v);
   return el('li', {}, b, plusButton(v));
 }
@@ -104,15 +102,17 @@ function drawList() {
     list.sort((a, b) => g.km ? lengthKm(a) - lengthKm(b) : a.mins - b.mins);
   }
   const long = list.length;
-  if (wants()) list = list.filter(v => def(v) === wants());
+  if (quality) list = list.filter(v => def(v) === quality);
   list = [...list].sort(lowFirst);
   const what = kind === 'walk' ? 'walk' : 'run';
   $('heading').textContent = heading || `${list.length} ${what}${list.length === 1 ? '' : 's'}${g ? ` of ${g.label} or more` : ''}`;
   $('empty').textContent = long || !before ? '' : `None of these ${before} is long enough for ${g.label}. Choose a shorter length.`;
   if (!list.length && !before && local && !$('note').textContent) $('empty').textContent = 'Nothing here yet. Try another type of place.';
-  if (long && !list.length) $('empty').textContent = `None of these ${long} ${quality === 'sd' ? 'stops at 480p' : 'goes to 720p'}.`;
-  if (local && quality === 'sd') $('empty').textContent += `${$('empty').textContent ? ' ' : ''}Almost every video in the app goes to 720p or more. Search for a place to find others on YouTube.`;
-  if (+quality && list.length) $('empty').textContent = `These should all offer ${quality}p. During the run, tap the gear in the video, then Quality, to choose it.`;
+  if (long && !list.length) $('empty').textContent = `None of these ${long} is ${quality === 'sd' ? '480p and lower' : '720p and up'}.`;
+  if (quality === 'sd' && list.length < 6) {      // rare among filmed runs, so say why the list is short
+    const why = local ? 'Almost every video in the app is 720p and up. Search for a place to find others on YouTube.' : 'Few running videos are filmed this low. Try Walks, a bigger place or a country.';
+    $('empty').textContent += `${$('empty').textContent ? ' ' : ''}${why}`;
+  }
   $('results').replaceChildren(...list.map(card));
 }
 
@@ -147,8 +147,8 @@ async function findVideos(cacheKey, params) {
   return list;
 }
 async function searchYouTube(place, k) {
-  const list = await findVideos(`s3.${k}.${wants()}.${plain(place)}`, {
-    ...(wants() ? { videoDefinition: wants() === 'sd' ? 'standard' : 'high' } : {}),
+  const list = await findVideos(`s3.${k}.${quality}.${plain(place)}`, {
+    ...(quality ? { videoDefinition: quality === 'sd' ? 'standard' : 'high' } : {}),
     videoDuration: 'long', q: k === 'walk' ? `${place} virtual walk ${quality === 'sd' ? '' : '4k '}walking tour` : `${place} virtual run treadmill running POV`,
   });
   return list.map(v => ({ ...v, km: 0, place, kind: k }));
@@ -178,7 +178,7 @@ async function search() {
   try {
     const list = await searchYouTube(place, kind);
     if (mine !== searchNo) return;
-    if (!list.length) { manual(`No long ${quality === 'sd' ? '480p ' : wants() ? '720p ' : ''}${kind === 'walk' ? 'walks' : 'runs'} found for ${place}. Try ${kind === 'walk' ? 'a bigger place nearby' : 'Walks, or a bigger place nearby'}.`); return; }
+    if (!list.length) { manual(`No long ${kind === 'walk' ? 'walks' : 'runs'}${quality === 'sd' ? ' in 480p and lower' : quality ? ' in 720p and up' : ''} found for ${place}. Try ${kind === 'walk' ? 'a bigger place nearby' : 'Walks, or a bigger place nearby'}.`); return; }
     $('note').textContent = '';
     show(list, `${kind === 'walk' ? 'Walks' : 'Runs'} in ${place}`, false);
   } catch (e) {
@@ -207,7 +207,7 @@ function syncFilters() {
 $('kinds').onchange = e => { kind = e.target.value; syncFilters(); if ($('place').value.trim()) search(); else drawList(); };
 $('goals').onchange = e => { goal = e.target.value; syncFilters(); drawList(); };
 $('types').onchange = e => { type = e.target.value; syncFilters(); drawList(); };
-// For 720p and for 480p at most, a search asks YouTube for those only, so none are lost among the others.
+// A search asks YouTube for that range only, so none are lost among the others.
 $('quality').onchange = e => { quality = e.target.value; syncFilters(); if ($('place').value.trim()) search(); else drawList(); };
 $('clear').onclick = () => { kind = 'run'; goal = ''; type = ''; quality = ''; $('place').value = ''; syncFilters(); search(); };
 drawGoals();

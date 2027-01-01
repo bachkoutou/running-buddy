@@ -297,3 +297,4 @@ li>.plus .i{position:relative;width:20px;height:20px}
 #prognext{flex:none;border-radius:22px;font-size:15px}
 #strip #stripQuality:empty{display:none}
 #strip .high{color:var(--sun)}
+#empty:not(:empty){margin-bottom:14px}
