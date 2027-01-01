@@ -19,11 +19,11 @@ select{appearance:none;-webkit-appearance:none;field-sizing:content;max-width:10
 .main,#paste button,#needkey{background:var(--sun);color:var(--onsun);font-weight:700}
 
 /* First screen */
-#library{max-width:1320px;margin:auto;padding:max(14px,calc(env(safe-area-inset-top) + 4px)) 0 calc(104px + env(safe-area-inset-bottom))}
-#library>header{display:flex;justify-content:space-between;align-items:center;padding:0 var(--r) 0 var(--l)}
+#library,#programpage{max-width:1320px;margin:auto;padding:max(14px,calc(env(safe-area-inset-top) + 4px)) 0 calc(104px + env(safe-area-inset-bottom))}
+#library>header,#programpage>header{display:flex;justify-content:space-between;align-items:center;padding:0 var(--r) 0 var(--l)}
 h1{font-size:24px;font-weight:800;letter-spacing:-.02em}
 #library>header h1{flex:1}
-#gear,#log{background:none}
+#gear{background:none}
 #gear{margin-right:-10px}
 #search{position:relative;margin:10px var(--r) 0 var(--l);max-width:640px}
 #search input{width:100%;height:50px;border-radius:25px;padding:0 18px 0 50px;font-size:17px}
@@ -71,11 +71,11 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 .card b{display:block;font-weight:600;font-size:16px;line-height:1.25;margin-top:9px;overflow-wrap:anywhere}
 .card small{display:block;color:var(--soft);font-size:14px;font-weight:500;margin-top:2px}
 
-#unfinished,#myprograms{margin-top:20px}
-#unfinished h2,#myprograms h2{padding-left:var(--l)}
-#unfinished .row,#myprograms .row{padding-top:10px}
-#unfinished li,#myprograms li{position:relative;width:min(80vw,400px)}
-#unfinished li:only-child,#myprograms li:only-child{width:100%;max-width:560px}
+#unfinished{margin-top:20px}
+#unfinished h2{padding-left:var(--l)}
+#unfinished .row{padding-top:10px}
+#unfinished li{position:relative;width:min(80vw,400px)}
+#unfinished li:only-child{width:100%;max-width:560px}
 .resume{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;width:100%;aspect-ratio:16/10;border-radius:22px;overflow:hidden;padding:16px;text-align:start;isolation:isolate}
 .resume img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
 .resume::before{content:"";position:absolute;inset:30% 0 0;z-index:-1;background:linear-gradient(transparent,#07100ef2)}
@@ -95,13 +95,11 @@ h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 #results{list-style:none;padding:0;display:grid;gap:22px 14px;grid-template-columns:repeat(auto-fill,minmax(min(44%,220px),1fr))}
 
 .musicbar{position:relative;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;background:var(--lift);border-radius:16px}
-#library>.musicbar>.i:first-child{color:var(--sun)}
 .musicbar .chev{color:var(--soft)}
 .musicbar span{flex:1}
 .musicbar b,.musicbar small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
 .musicbar b{font-weight:600}
 .musicbar small{color:var(--soft);font-size:14px}
-#library>.musicbar{width:auto;font-weight:400;text-align:start;position:fixed;z-index:2;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));max-width:640px;margin:auto;box-shadow:0 8px 30px #000a}
 
 /* Sheets */
 dialog{border:0;padding:0;background:var(--raised);color:var(--ink);width:100%;max-width:560px;margin:auto auto 0;border-radius:24px 24px 0 0;max-height:88vh;overflow-y:auto}
@@ -269,13 +267,14 @@ b[dir]{text-align:left}
 .large .shrink{display:block}
 
 /* Programs */
-#myprograms{display:grid;grid-template-columns:1fr auto;align-items:center}
+#myprograms ul{list-style:none;padding:0;display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+#myprograms li{position:relative}
 .row li{position:relative}
 #results li{position:relative}
 li>.plus{position:absolute;top:0;right:0;width:52px;height:52px;min-height:0;padding:0;background:none;display:grid;place-items:center}
 li>.plus::before{content:"";position:absolute;inset:8px;border-radius:50%;background:#07100ecc}
 li>.plus .i{position:relative;width:20px;height:20px}
-.firstprogram{grid-column:1/-1;display:flex;align-items:center;gap:14px;margin:10px var(--r) 0 var(--l);max-width:640px;padding:12px 14px;border-radius:18px;text-align:start;font-weight:400}
+.firstprogram{grid-column:1/-1;display:flex;align-items:center;gap:14px;width:100%;max-width:640px;padding:12px 14px;border-radius:18px;text-align:start;font-weight:400}
 .firstprogram .plus{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--sun);color:var(--onsun)}
 .firstprogram b,.firstprogram small{display:block;line-height:1.3}
 .firstprogram b{font-weight:600}
@@ -298,3 +297,17 @@ li>.plus .i{position:relative;width:20px;height:20px}
 #strip #stripQuality:empty{display:none}
 #strip .high{color:var(--sun)}
 #empty:not(:empty){margin-bottom:14px}
+
+/* The menu at the bottom */
+#programpage>header{min-height:44px;margin-bottom:14px}
+#newprogram{border-radius:22px}
+#myprograms{padding:0 var(--r) 0 var(--l)}
+#menu{position:fixed;z-index:5;inset:auto 0 0;display:flex;justify-content:center;background:var(--ground);border-top:1px solid var(--lift);padding:4px max(8px,env(safe-area-inset-right)) max(4px,calc(env(safe-area-inset-bottom) - 8px)) max(8px,env(safe-area-inset-left))}
+#menu button{flex:1;max-width:160px;min-height:54px;padding:4px 2px;background:none;border-radius:12px;color:var(--soft);font-size:12px;display:grid;justify-items:center;align-content:center;gap:3px}
+#menu [aria-current]{color:var(--sun)}
+dialog.page{position:fixed;z-index:4;inset:0;margin:0;width:100%;max-width:none;height:auto!important;max-height:none;border-radius:0;background:var(--ground)}
+.page .sheet{max-width:640px;margin:auto;padding-top:max(14px,calc(env(safe-area-inset-top) + 4px));padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+#listening.page header,#history.page header{background:var(--ground);margin:calc(-1*max(14px,calc(env(safe-area-inset-top) + 4px))) -20px 0;padding-top:max(14px,calc(env(safe-area-inset-top) + 4px));min-height:44px}
+.page #closelisten{display:none}
+.page .tabs,.page #totals{background:var(--raised)}
+.page input{background-color:var(--raised)!important}

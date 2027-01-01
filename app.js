@@ -11,7 +11,7 @@ const toUser = km => units === 'mi' ? km / KM_PER_MI : km;
 const FILMED_KMH = { run: 10, walk: 5 };       // starting guess, corrected with the scenery buttons
 let units = store.get('units', 'km');
 let kind = 'run', type = '', goal = '';   // goal: '', '5d' (5 km or miles) or '30t' (minutes)
-let quality = '';     // by the best a video offers: '', 'sd' (480p and lower) or 'hd' (720p and up)
+let quality = '';     // by the best a video offers: '', 'hd' (720p and up), 'sd' (480p and lower) or 'ld' (360p and lower)
 let shown = { list: [], heading: '', local: true };
 let searchNo = 0;
 
@@ -46,11 +46,16 @@ function picture(v, big) {
   next();
   return img;
 }
-// YouTube only tells standard (at most 480p) from high definition (720p or more), never the exact quality.
-const def = v => v.def || (v.frame ? (LOW.includes(v.id) ? 'sd' : 'hd') : '');
-const lowFirst = (a, b) => (def(b) === 'sd') - (def(a) === 'sd');
+/* YouTube tells high definition (720p or more) from the rest, never the exact size. Below that, it makes a 640 by 480 cover only for
+   videos big enough, so a video without one is most likely 360p or less. Nothing tells 240p from 360p. */
+const def = v => v.def || (v.frame ? LOW[v.id] || 'hd' : '');
+const heights = y => y?.contentDetails.definition !== 'sd' ? y?.contentDetails.definition || '' : y.snippet.thumbnails?.standard ? 'sd' : 'ld';
+const RANGE = { hd: '720p and up', sd: '480p and lower', ld: '360p and lower' };
+const inRange = v => !quality || def(v) === quality || (quality === 'sd' && def(v) === 'ld');
+const rank = v => ({ ld: 0, sd: 1 })[def(v)] ?? 2;
+const lowFirst = (a, b) => rank(a) - rank(b);
 function card(v) {
-  const b = el('button', { type: 'button', className: 'card' }, el('span', { className: 'pic' }, picture(v)), el('b', { textContent: v.title }), el('small', { textContent: about(v) + (def(v) ? ` · ${def(v) === 'sd' ? '480p and lower' : '720p and up'}` : '') }));
+  const b = el('button', { type: 'button', className: 'card' }, el('span', { className: 'pic' }, picture(v)), el('b', { textContent: v.title }), el('small', { textContent: about(v) + (def(v) ? ` · ${RANGE[def(v)]}` : '') }));
   b.onclick = () => startRun(v);
   return el('li', {}, b, plusButton(v));
 }
@@ -58,7 +63,6 @@ function card(v) {
 function show(list, heading, local = true) { shown = { list, heading, local }; drawList(); }
 function drawHome() {
   drawUnfinished();
-  drawPrograms();
   const waiting = id => runs.some(x => x.paused && x.video.id === id);      // already offered above
   const last = RUNS.find(v => v.id === store.get('last', '') && !waiting(v.id));
   const now = new Date(), day = Math.floor((now - now.getTimezoneOffset() * 6e4) / 864e5);
@@ -102,14 +106,14 @@ function drawList() {
     list.sort((a, b) => g.km ? lengthKm(a) - lengthKm(b) : a.mins - b.mins);
   }
   const long = list.length;
-  if (quality) list = list.filter(v => def(v) === quality);
+  list = list.filter(inRange);
   list = [...list].sort(lowFirst);
   const what = kind === 'walk' ? 'walk' : 'run';
   $('heading').textContent = heading || `${list.length} ${what}${list.length === 1 ? '' : 's'}${g ? ` of ${g.label} or more` : ''}`;
   $('empty').textContent = long || !before ? '' : `None of these ${before} is long enough for ${g.label}. Choose a shorter length.`;
   if (!list.length && !before && local && !$('note').textContent) $('empty').textContent = 'Nothing here yet. Try another type of place.';
-  if (long && !list.length) $('empty').textContent = `None of these ${long} is ${quality === 'sd' ? '480p and lower' : '720p and up'}.`;
-  if (quality === 'sd' && list.length < 6) {      // rare among filmed runs, so say why the list is short
+  if (long && !list.length) $('empty').textContent = `None of these ${long} is ${RANGE[quality]}.`;
+  if ('sd ld'.includes(quality || '-') && list.length < 6) {      // rare among filmed runs, so say why the list is short
     const why = local ? 'Almost every video in the app is 720p and up. Search for a place to find others on YouTube.' : 'Few running videos are filmed this low. Try Walks, a bigger place or a country.';
     $('empty').textContent += `${$('empty').textContent ? ' ' : ''}${why}`;
   }
@@ -138,25 +142,26 @@ async function findVideos(cacheKey, params) {
   if (hit && Date.now() - hit.at < 7 * 864e5) return hit.list;
   const found = await yt('search', { part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: 24, ...params });
   const ids = found.items.map(i => i.id.videoId);
-  const info = ids.length ? await yt('videos', { part: 'contentDetails', id: ids.join() }) : { items: [] };
-  const known = Object.fromEntries(info.items.map(i => [i.id, i.contentDetails]));
+  const info = ids.length ? await yt('videos', { part: 'snippet,contentDetails', id: ids.join() }) : { items: [] };
+  const known = Object.fromEntries(info.items.map(i => [i.id, i]));
   const list = found.items.map(i => ({
-    id: i.id.videoId, title: decode(i.snippet.title), channel: decode(i.snippet.channelTitle), mins: minutes(known[i.id.videoId]?.duration), def: known[i.id.videoId]?.definition || '',
+    id: i.id.videoId, title: decode(i.snippet.title), channel: decode(i.snippet.channelTitle), mins: minutes(known[i.id.videoId]?.contentDetails.duration), def: heights(known[i.id.videoId]),
   }));
   store.set(cacheKey, { at: Date.now(), list });
   return list;
 }
 async function searchYouTube(place, k) {
-  const list = await findVideos(`s3.${k}.${quality}.${plain(place)}`, {
-    ...(quality ? { videoDefinition: quality === 'sd' ? 'standard' : 'high' } : {}),
-    videoDuration: 'long', q: k === 'walk' ? `${place} virtual walk ${quality === 'sd' ? '' : '4k '}walking tour` : `${place} virtual run treadmill running POV`,
+  const low = quality === 'sd' || quality === 'ld';      // one search serves both
+  const list = await findVideos(`s4.${k}.${low ? 'low' : quality}.${plain(place)}`, {
+    ...(low ? { videoDefinition: 'standard', maxResults: 50 } : quality ? { videoDefinition: 'high' } : {}),
+    videoDuration: 'long', q: k === 'walk' ? `${place} virtual walk ${low ? '' : '4k '}walking tour` : `${place} virtual run treadmill running POV`,
   });
   return list.map(v => ({ ...v, km: 0, place, kind: k }));
 }
 
 async function search() {
   const place = $('place').value.trim();
-  if (listLink(place)) { $('place').value = ''; openPrograms(); addPlaylist([listLink(place)]); return; }
+  if (listLink(place)) { $('place').value = ''; goTab('programs'); openPrograms(); addPlaylist([listLink(place)]); return; }
   const mine = ++searchNo;
   $('more').hidden = true;
   if (!place) { $('note').textContent = ''; show(RUNS, ''); return; }
@@ -178,7 +183,7 @@ async function search() {
   try {
     const list = await searchYouTube(place, kind);
     if (mine !== searchNo) return;
-    if (!list.length) { manual(`No long ${kind === 'walk' ? 'walks' : 'runs'}${quality === 'sd' ? ' in 480p and lower' : quality ? ' in 720p and up' : ''} found for ${place}. Try ${kind === 'walk' ? 'a bigger place nearby' : 'Walks, or a bigger place nearby'}.`); return; }
+    if (!list.length) { manual(`No long ${kind === 'walk' ? 'walks' : 'runs'}${quality ? ` in ${RANGE[quality]}` : ''} found for ${place}. Try ${kind === 'walk' ? 'a bigger place nearby' : 'Walks, or a bigger place nearby'}.`); return; }
     $('note').textContent = '';
     show(list, `${kind === 'walk' ? 'Walks' : 'Runs'} in ${place}`, false);
   } catch (e) {
@@ -781,7 +786,7 @@ function openListen() {
   $('podterm').value = '';
   showTab(music === 'pod' ? 'pod' : store.get('tab', 'music'));
   drawPodcasts();
-  $('listening').showModal();
+  if (!$('listening').open) $('listening').showModal();
 }
 function showTab(name) {
   store.set('tab', name);
@@ -884,7 +889,7 @@ async function searchPodcasts(text) {
   $('podnote').textContent = found.shows.length + found.episodes.length ? '' : `Nothing found for “${text}”.`;
   $('podlist').replaceChildren(...group('Podcasts', found.shows.map(showRow)), ...group('Episodes', found.episodes.map(e => episodeRow(e))));
 }
-$('listen').onclick = $('choose').onclick = openListen;
+$('choose').onclick = openListen;
 $('closelisten').onclick = () => $('listening').close();
 $('tabmusic').onclick = () => showTab('music');
 $('tabpod').onclick = () => showTab('pod');
@@ -958,7 +963,8 @@ function startRun(video, from, program = from?.program || '') {
   };
   if (RUNS.includes(video)) store.set('last', video.id);
   navigator.storage?.persist?.();     // asks the browser to keep what we save
-  $('library').hidden = true;
+  for (const id of Object.values(PAGES)) if ($(id).open) $(id).close();
+  $('menu').hidden = $('programpage').hidden = $('library').hidden = true;
   $('run').hidden = false;
   clearOfCutout(true);
   setLarge(false);
@@ -1079,7 +1085,7 @@ const known = v => RUNS.find(x => x.id === v.id) || v;
 const slim = ({ id, title = '', channel = '', kind = 'run', mins = 0, km = 0, frame, def }) => ({ id, title, channel, kind, mins, km, frame, def });
 function programNames(p) {
   const bare = t => t.replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u2640\u2642]/gu, '').replace(/\s+/g, ' ').trim().replace(/(.{4,}?)\s*\|[^|]*#\d+$/, '$1');      // without the series and its number
-  return videoNames({ videos: p.videos.map(v => ({ title: bare(v.title) })) });
+  return videoNames({ videos: p.videos.map(v => ({ title: bare(known(v).title) })) });
 }
 const nameIn = (p, i) => programNames(p)[i];
 const doneIn = p => p.videos.filter(v => p.done[v.id]).length;
@@ -1134,9 +1140,6 @@ $('prognext').onclick = () => {
 // On the first screen
 const PLAY = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 6v12l10-6z"/></svg>';
 function drawPrograms() {
-  const add = el('button', { type: 'button', className: 'all', textContent: 'New' });
-  add.setAttribute('aria-label', 'New program');
-  add.onclick = () => openPrograms();
   const cards = programs.map(p => {
     const v = p.videos[p.at], n = doneIn(p), all = p.videos.length, x = waitingIn(p), left = x && videoLeft(x), far = el('i');
     far.style.width = `${all ? n / all * 100 : 0}%`;
@@ -1154,7 +1157,8 @@ function drawPrograms() {
   const empty = el('button', { type: 'button', className: 'firstprogram' }, el('span', { className: 'plus', innerHTML: PLUS }),
     el('span', {}, el('b', { textContent: 'Make your own program' }), el('small', { textContent: 'From a YouTube playlist, or videos you pick' })));
   empty.onclick = () => openPrograms();
-  $('myprograms').replaceChildren(el('h2', { textContent: 'My programs' }), ...(programs.length ? [add, el('ul', { className: 'row' }, ...cards)] : [empty]));
+  $('myprograms').replaceChildren(...(programs.length ? [el('ul', {}, ...cards)] : [empty]));
+  $('newprogram').hidden = !programs.length;
 }
 const PLUS = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>';
 function plusButton(v) {
@@ -1290,7 +1294,7 @@ async function fillIn(p, ask, draw) {
     try {
       for (let i = 0; i < want.length; i += 50) {
         const part = want.slice(i, i + 50), info = await yt('videos', { part: 'snippet,contentDetails', id: part.map(v => v.id).join() });
-        for (const y of info.items || []) Object.assign(part.find(v => v.id === y.id) || {}, { title: decode(y.snippet.title), channel: decode(y.snippet.channelTitle), mins: minutes(y.contentDetails.duration), def: y.contentDetails.definition });
+        for (const y of info.items || []) Object.assign(part.find(v => v.id === y.id) || {}, { title: decode(y.snippet.title), channel: decode(y.snippet.channelTitle), mins: minutes(y.contentDetails.duration), def: heights(y) });
         for (const v of part) v.asked = 1;
         saveProgram();
         if (open()) draw();
@@ -1347,7 +1351,8 @@ $('progadd').onsubmit = async e => {
 };
 $('closeprograms').onclick = () => $('programs').close();
 $('programs').onclick = e => { if (e.target === $('programs')) $('programs').close(); };
-$('programs').addEventListener('close', () => { progAsk++; if (!run) drawList(); });
+$('programs').addEventListener('close', () => { progAsk++; if (!run) drawPrograms(); });
+$('newprogram').onclick = () => openPrograms();
 
 /* ---------- my runs ---------- */
 let runs = store.get('runs', []);
@@ -1391,7 +1396,7 @@ if (older.length) {
   store.set('runs', runs);
 }
 function drawUnfinished() {
-  const list = runs.filter(x => x.paused && !programs.some(p => waitingIn(p) === x));      // a program offers its own
+  const list = runs.filter(x => x.paused);
   $('unfinished').hidden = !list.length;
   $('unfinished').replaceChildren(el('h2', { textContent: 'Finish your run' }), el('ul', { className: 'row' }, ...list.map(x => {
     const far = el('i'), left = videoLeft(x);
@@ -1445,9 +1450,32 @@ function runRow(x) {
     ['delete', 'Delete', then(() => { runs = runs.filter(y => y !== x); store.set('runs', runs); })],
   ], x.video.title);
 }
-$('log').onclick = () => { drawRuns(); $('history').showModal(); };
-$('history').addEventListener('close', () => { if (!run) drawList(); });
-$('closehistory').onclick = () => $('history').close();
+
+/* ---------- the menu at the bottom: Home, Programs, Listen, My runs ---------- */
+// Listen and My runs are sheets; opened from the menu they fill the screen above it. During a run, Listen is a sheet again.
+let tab = 'home';
+const PAGES = { listen: 'listening', runs: 'history' };
+function goTab(name) {
+  const again = tab === name;
+  tab = name;
+  for (const b of $('menu').children) if (b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  for (const [page, id] of Object.entries(PAGES)) if (page !== name && $(id).open) $(id).close();
+  $('library').hidden = name !== 'home';
+  $('programpage').hidden = name !== 'programs';
+  if (name === 'home') { if (again && !$('found').hidden) $('clear').click(); else drawList(); }
+  if (name === 'programs') drawPrograms();
+  if (name === 'runs') drawRuns();
+  const page = $(PAGES[name] || '');
+  if (page && !page.open) { page.classList.add('page'); page.show(); }
+  if (name === 'listen') openListen();
+  if (page) page.scrollTop = 0; else scrollTo(0, 0);
+}
+for (const b of $('menu').children) b.onclick = () => goTab(b.dataset.tab);
+for (const [name, id] of Object.entries(PAGES)) $(id).addEventListener('close', () => {
+  if ($(id).open) return;
+  $(id).classList.remove('page');
+  if (!run && tab === name && !$('settings').open) goTab(name);      // choosing something closes the sheet, but a page stays
+});
 addEventListener('pagehide', saveRun);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); savePlace(); saveMixPlace(); } });
 
@@ -1645,9 +1673,9 @@ function leave() {
   r.player?.destroy?.();
   $('stage').replaceChildren();
   $('run').hidden = true;
-  $('library').hidden = false;
+  $('menu').hidden = false;
   clearOfCutout(false);
-  drawList();
+  goTab(tab === 'programs' ? 'programs' : 'home');
   prepareMix();
 }
 // End stops everything and asks: finish it later, or done? At the end of the video there is nothing left to finish.
@@ -1726,7 +1754,7 @@ async function update(opening) {
   try {
     const page = await (await fetch('./', { cache: 'reload' })).text();   // also refreshes the browser's own copy
     const latest = /app\.js\?v=\d+/.exec(page)?.[0];
-    const busy = run || document.querySelector('dialog[open]') || $('place').value;
+    const busy = run || document.querySelector('dialog[open]:not(.page)') || $('place').value;
     if (!latest || latest === VERSION || busy) return;
     if (opening === true && sessionStorage.getItem('tried') === latest) return;      // never reload in circles
     sessionStorage.setItem('tried', latest);
